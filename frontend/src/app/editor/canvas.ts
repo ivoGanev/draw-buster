@@ -394,6 +394,10 @@ export class CanvasComponent {
 
   private selectDown(e: PointerEvent, p: Point): void {
     const handle = this.handleAt(p);
+    if (handle?.kind === 'bend' && (e.ctrlKey || e.metaKey)) {
+      this.straighten(this.store.selected()[0].id);
+      return;
+    }
     if (handle) {
       this.store.beginGesture();
       if (handle.kind === 'point') {
