@@ -12,6 +12,11 @@ export const routes: Routes = [
     canActivate: [authGuard],
     loadComponent: () => import('./pages/boards/boards').then((m) => m.BoardsPage),
   },
+  {
+    path: 'boards/:id',
+    canActivate: [authGuard],
+    loadComponent: () => import('./pages/editor/editor').then((m) => m.EditorPage),
+  },
   { path: '', pathMatch: 'full', redirectTo: 'boards' },
   { path: '**', redirectTo: 'boards' },
 ];

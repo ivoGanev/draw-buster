@@ -1,0 +1,52 @@
+<app-canvas />
+
+@if (store.loadError()) {
+  <div class="load-error panel" role="alert">
+    <p>{{ store.loadError() }}</p>
+    <a class="btn yellow" routerLink="/boards">Back to boards</a>
+  </div>
+}
+
+<header class="topbar">
+  <a class="btn small back" routerLink="/boards" title="Back to boards">← Boards</a>
+  <input
+    #titleInput
+    class="title panel"
+    maxlength="120"
+    aria-label="Board title"
+    [value]="store.title()"
+    (keydown)="onTitleKey($event, titleInput)"
+    (blur)="store.rename(titleInput.value)"
+  />
+  <span class="save" [class]="store.saveState()" role="status">{{ saveLabels[store.saveState()] }}</span>
+</header>
+
+<nav class="toolbar panel" aria-label="Tools">
+  @for (t of tools; track t.id) {
+    <button
+      type="button"
+      class="tool"
+      [class.active]="store.tool() === t.id"
+      [attr.aria-pressed]="store.tool() === t.id"
+      [title]="t.label + ' (' + t.key + ')'"
+      (click)="store.tool.set(t.id)"
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="t.icon" /></svg>
+      <span class="key">{{ t.key }}</span>
+    </button>
+  }
+</nav>
+
+<div class="bottombar">
+  <div class="group panel">
+    <button type="button" title="Zoom out (Ctrl -)" (click)="zoomBy(1 / 1.2)">−</button>
+    <button type="button" class="zoom" title="Reset zoom (Ctrl 0)" (click)="resetZoom()">
+      {{ (store.view().zoom * 100).toFixed(0) }}%
+    </button>
+    <button type="button" title="Zoom in (Ctrl +)" (click)="zoomBy(1.2)">+</button>
+  </div>
+  <div class="group panel">
+    <button type="button" title="Undo (Ctrl Z)" [disabled]="!store.canUndo()" (click)="store.undo()">↶</button>
+    <button type="button" title="Redo (Ctrl Shift Z)" [disabled]="!store.canRedo()" (click)="store.redo()">↷</button>
+  </div>
+</div>

@@ -1,0 +1,268 @@
+import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
+import { ApiService } from '../core/api.service';
+import { DrawElement, ElementStyle, ElementType } from '../core/models';
+
+export type Tool = 'select' | 'hand' | ElementType;
+export type SaveState = 'saved' | 'dirty' | 'saving' | 'error';
+
+export interface View {
+  x: number;
+  y: number;
+  zoom: number;
+}
+
+export const DEFAULT_STYLE: ElementStyle = {
+  stroke: '#141414',
+  fill: '#ffd23f',
+  fillStyle: 'none',
+  strokeWidth: 3,
+  roughness: 1,
+  shadow: false,
+  font: 'bangers',
+  fontSize: 28,
+};
+
+const SAVE_DEBOUNCE_MS = 300;
+const SAVE_RETRY_MS = 3000;
+const MAX_HISTORY = 200;
+export const MIN_ZOOM = 0.1;
+export const MAX_ZOOM = 8;
+
+function sameElements(a: readonly DrawElement[], b: readonly DrawElement[]): boolean {
+  return a.length === b.length && a.every((el, i) => el === b[i]);
+}
+
+@Injectable()
+export class EditorStore {
+  private readonly api = inject(ApiService);
+
+  readonly boardId = signal<string | null>(null);
+  readonly title = signal('');
+  readonly loaded = signal(false);
+  readonly loadError = signal('');
+
+  readonly elements = signal<readonly DrawElement[]>([]);
+  readonly selectedIds = signal<ReadonlySet<string>>(new Set());
+  readonly tool = signal<Tool>('select');
+  readonly style = signal<ElementStyle>(DEFAULT_STYLE);
+  readonly view = signal<View>({ x: 0, y: 0, zoom: 1 });
+  readonly editingId = signal<string | null>(null);
+  readonly saveState = signal<SaveState>('saved');
+
+  readonly selected = computed(() => {
+    const ids = this.selectedIds();
+    return this.elements().filter((el) => ids.has(el.id));
+  });
+
+  private undoStack: (readonly DrawElement[])[] = [];
+  private redoStack: (readonly DrawElement[])[] = [];
+  readonly canUndo = signal(false);
+  readonly canRedo = signal(false);
+  private gestureStart: readonly DrawElement[] | null = null;
+
+  private saved = new Map<string, string>();
+  private readonly serialized = new WeakMap<DrawElement, string>();
+  private saveTimer: ReturnType<typeof setTimeout> | undefined;
+  private saving = false;
+
+  constructor() {
+    effect(() => {
+      this.elements();
+      untracked(() => this.scheduleSave());
+    });
+  }
+
+  load(boardId: string): void {
+    this.boardId.set(boardId);
+    this.api.getBoard(boardId).subscribe({
+      next: (board) => {
+        this.title.set(board.title);
+        const els = [...board.elements].sort((a, b) => a.zIndex - b.zIndex);
+        this.saved = new Map(els.map((el) => [el.id, this.json(el)]));
+        this.elements.set(els);
+        this.loaded.set(true);
+      },
+      error: () => this.loadError.set('This board could not be loaded.'),
+    });
+  }
+
+  rename(title: string): void {
+    const id = this.boardId();
+    title = title.trim();
+    if (!id || !title || title === this.title()) return;
+    const previous = this.title();
+    this.title.set(title);
+    this.api.renameBoard(id, title).subscribe({ error: () => this.title.set(previous) });
+  }
+
+  byId(id: string): DrawElement | undefined {
+    return this.elements().find((el) => el.id === id);
+  }
+
+  nextZ(): number {
+    const els = this.elements();
+    return els.length ? els[els.length - 1].zIndex + 1 : 0;
+  }
+
+  /** Changes made between begin and end become a single undo step. */
+  beginGesture(): void {
+    this.gestureStart ??= this.elements();
+  }
+
+  endGesture(): void {
+    const start = this.gestureStart;
+    this.gestureStart = null;
+    if (start && !sameElements(start, this.elements())) this.pushUndo(start);
+  }
+
+  /** Writes without recording history; wrap in begin/endGesture or use commit(). */
+  setElements(next: readonly DrawElement[]): void {
+    this.elements.set(next);
+  }
+
+  commit(next: readonly DrawElement[]): void {
+    if (sameElements(next, this.elements())) return;
+    if (!this.gestureStart) this.pushUndo(this.elements());
+    this.elements.set(next);
+  }
+
+  updateElements(ids: ReadonlySet<string>, fn: (el: DrawElement) => DrawElement, record = true): void {
+    const next = this.elements().map((el) => (ids.has(el.id) ? bump(fn(el), el) : el));
+    if (record) this.commit(next);
+    else this.setElements(next);
+  }
+
+  addElement(el: DrawElement): void {
+    this.setElements([...this.elements(), el]);
+  }
+
+  deleteSelected(): void {
+    const ids = this.selectedIds();
+    if (!ids.size) return;
+    this.commit(this.elements().filter((el) => !ids.has(el.id)));
+    this.selectedIds.set(new Set());
+  }
+
+  undo(): void {
+    const prev = this.undoStack.pop();
+    if (!prev) return;
+    this.redoStack.push(this.elements());
+    this.restore(prev);
+  }
+
+  redo(): void {
+    const next = this.redoStack.pop();
+    if (!next) return;
+    this.undoStack.push(this.elements());
+    this.restore(next);
+  }
+
+  setZoom(zoom: number, anchor?: { x: number; y: number }): void {
+    const v = this.view();
+    const z = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
+    const ax = anchor?.x ?? 0;
+    const ay = anchor?.y ?? 0;
+    this.view.set({
+      zoom: z,
+      x: ax - ((ax - v.x) * z) / v.zoom,
+      y: ay - ((ay - v.y) * z) / v.zoom,
+    });
+  }
+
+  flush(): void {
+    clearTimeout(this.saveTimer);
+    this.save();
+  }
+
+  /** Best-effort save that survives page unload; keepalive bodies are capped by the browser. */
+  flushOnUnload(): void {
+    const id = this.boardId();
+    const diff = this.diff();
+    if (!id || (!diff.upsert.length && !diff.delete.length)) return;
+    fetch(`/api/boards/${id}/elements`, {
+      method: 'PUT',
+      keepalive: true,
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ upsert: diff.upsert, delete: diff.delete }),
+    }).catch(() => undefined);
+  }
+
+  private restore(snapshot: readonly DrawElement[]): void {
+    this.gestureStart = null;
+    this.elements.set(snapshot);
+    const present = new Set(snapshot.map((el) => el.id));
+    this.selectedIds.update((ids) => new Set([...ids].filter((id) => present.has(id))));
+    this.editingId.set(null);
+    this.syncHistoryFlags();
+  }
+
+  private pushUndo(snapshot: readonly DrawElement[]): void {
+    this.undoStack.push(snapshot);
+    if (this.undoStack.length > MAX_HISTORY) this.undoStack.shift();
+    this.redoStack = [];
+    this.syncHistoryFlags();
+  }
+
+  private syncHistoryFlags(): void {
+    this.canUndo.set(this.undoStack.length > 0);
+    this.canRedo.set(this.redoStack.length > 0);
+  }
+
+  private json(el: DrawElement): string {
+    let s = this.serialized.get(el);
+    if (s === undefined) {
+      s = JSON.stringify(el);
+      this.serialized.set(el, s);
+    }
+    return s;
+  }
+
+  private diff(): { upsert: DrawElement[]; delete: string[]; snapshot: Map<string, string> } {
+    const snapshot = new Map<string, string>();
+    const upsert: DrawElement[] = [];
+    for (const el of this.elements()) {
+      const s = this.json(el);
+      snapshot.set(el.id, s);
+      if (this.saved.get(el.id) !== s) upsert.push(el);
+    }
+    const del = [...this.saved.keys()].filter((id) => !snapshot.has(id));
+    return { upsert, delete: del, snapshot };
+  }
+
+  private scheduleSave(): void {
+    if (!this.loaded()) return;
+    if (this.saveState() !== 'error') this.saveState.set(this.saving ? 'saving' : 'dirty');
+    clearTimeout(this.saveTimer);
+    this.saveTimer = setTimeout(() => this.save(), SAVE_DEBOUNCE_MS);
+  }
+
+  private save(): void {
+    const id = this.boardId();
+    if (!id || !this.loaded() || this.saving) return;
+    const { upsert, delete: del, snapshot } = this.diff();
+    if (!upsert.length && !del.length) {
+      this.saveState.set('saved');
+      return;
+    }
+    this.saving = true;
+    this.saveState.set('saving');
+    this.api.saveElements(id, upsert, del).subscribe({
+      next: () => {
+        this.saving = false;
+        this.saved = snapshot;
+        this.save();
+      },
+      error: () => {
+        this.saving = false;
+        this.saveState.set('error');
+        clearTimeout(this.saveTimer);
+        this.saveTimer = setTimeout(() => this.save(), SAVE_RETRY_MS);
+      },
+    });
+  }
+}
+
+function bump(next: DrawElement, prev: DrawElement): DrawElement {
+  return next === prev ? next : { ...next, version: prev.version + 1 };
+}
