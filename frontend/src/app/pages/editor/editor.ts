@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { CanvasComponent } from '../../editor/canvas';
 import { EditorStore, SaveState } from '../../editor/editor.store';
 import { exportPng, exportSvg, fileName } from '../../editor/export';
+import { IconPanelComponent } from '../../editor/icon-panel';
 import { StylePanelComponent } from '../../editor/style-panel';
 import { loadFonts } from '../../editor/text';
 import { TOOLS, TOOL_BY_KEY } from '../../editor/tools';
@@ -16,7 +17,7 @@ const SAVE_LABELS: Record<SaveState, string> = {
 
 @Component({
   selector: 'app-editor',
-  imports: [RouterLink, CanvasComponent, StylePanelComponent],
+  imports: [RouterLink, CanvasComponent, StylePanelComponent, IconPanelComponent],
   providers: [EditorStore],
   templateUrl: './editor.html',
   styleUrl: './editor.scss',
@@ -34,6 +35,7 @@ export class EditorPage implements OnInit, OnDestroy {
   protected readonly tools = TOOLS;
   protected readonly saveLabels = SAVE_LABELS;
   protected readonly exporting = signal(false);
+  protected readonly iconsOpen = signal(false);
   protected readonly notice = signal('');
   private noticeTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -151,6 +153,8 @@ export class EditorPage implements OnInit, OnDestroy {
       const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
       const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
       this.store.nudge(dx, dy);
+    } else if (!mod && !e.altKey && key === 'i') {
+      this.iconsOpen.update((open) => !open);
     } else if (!mod && !e.altKey && TOOL_BY_KEY.has(key)) {
       this.store.tool.set(TOOL_BY_KEY.get(key)!);
     }

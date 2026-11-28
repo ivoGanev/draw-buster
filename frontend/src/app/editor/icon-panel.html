@@ -1,0 +1,55 @@
+<aside class="panel icon-panel" aria-label="Icons">
+  <header>
+    <h2>Icons</h2>
+    <button type="button" class="close" aria-label="Close icons" (click)="closed.emit()">×</button>
+  </header>
+  <input
+    class="search"
+    type="search"
+    placeholder="Search: db, queue, user…"
+    aria-label="Search icons"
+    [value]="query()"
+    (input)="query.set($any($event.target).value)"
+    (keydown)="onSearchKey($event)"
+  />
+  <p class="hint">Click to add, or drag onto the board.</p>
+
+  <div class="groups">
+    @for (g of groups(); track g.group) {
+      <section>
+        <h3>{{ g.group }}</h3>
+        <div class="grid">
+          @for (t of g.tiles; track t.icon.id) {
+            <button
+              type="button"
+              class="tile"
+              draggable="true"
+              [title]="t.icon.label"
+              (click)="add(t.icon.id)"
+              (dragstart)="onDragStart($event, t.icon.id)"
+            >
+              <svg viewBox="-6 -6 112 112" aria-hidden="true">
+                @if (t.preview.fill) {
+                  <path [attr.d]="t.preview.fill" fill="#ffffff" />
+                }
+                @for (d of t.preview.strokes; track $index) {
+                  <path
+                    [attr.d]="d"
+                    fill="none"
+                    stroke="#141414"
+                    [attr.stroke-width]="t.preview.strokeWidth"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                }
+              </svg>
+              <span>{{ t.icon.label }}</span>
+            </button>
+          }
+        </div>
+      </section>
+    } @empty {
+      <p class="empty">No icons match "{{ query() }}".</p>
+    }
+  </div>
+</aside>

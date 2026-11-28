@@ -26,6 +26,7 @@ import {
   snapAngle,
   unionBounds,
 } from './geometry';
+import { ICON_DRAG_TYPE } from './icon-panel';
 import { renderElement } from './render';
 import { randomSeed } from './rough';
 import { BUBBLE_PADDING, CAPTION_GAP, LINE_HEIGHT, fontFamily, fontWeight, textBox, wrapText } from './text';
@@ -312,6 +313,20 @@ export class CanvasComponent {
         this.marquee.set(null);
         break;
     }
+  }
+
+  protected onDragOver(e: DragEvent): void {
+    if (!e.dataTransfer?.types.includes(ICON_DRAG_TYPE)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+  }
+
+  protected onDrop(e: DragEvent): void {
+    const id = e.dataTransfer?.getData(ICON_DRAG_TYPE);
+    if (!id) return;
+    e.preventDefault();
+    this.store.stopEditing();
+    this.store.addIcon(id, this.toScene(e));
   }
 
   protected onDoubleClick(e: MouseEvent): void {

@@ -36,7 +36,25 @@
       <span class="key">{{ t.key }}</span>
     </button>
   }
+  <span class="divider" aria-hidden="true"></span>
+  <button
+    type="button"
+    class="tool icons-toggle"
+    [class.active]="iconsOpen()"
+    [attr.aria-pressed]="iconsOpen()"
+    title="System design icons (I)"
+    (click)="iconsOpen.update((open) => !open)"
+  >
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M4 4h7v7H4zM13 7.5a3.5 3.5 0 107 0a3.5 3.5 0 10-7 0M5 15h5l2.5 5h-10zM14 14h6v2h-6zM14 18h6v2h-6z" />
+    </svg>
+    <span class="key">I</span>
+  </button>
 </nav>
+
+@if (iconsOpen()) {
+  <app-icon-panel (closed)="iconsOpen.set(false)" />
+}
 
 <div class="actions">
   <button class="btn small yellow" type="button" [disabled]="exporting()" (click)="export('png')">Export PNG</button>

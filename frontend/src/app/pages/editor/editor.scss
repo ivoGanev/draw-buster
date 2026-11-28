@@ -109,6 +109,13 @@
   }
 }
 
+.divider {
+  width: 2px;
+  margin: 4px 2px;
+  background: var(--ink);
+  border-radius: 1px;
+}
+
 .bottombar {
   position: absolute;
   left: 12px;

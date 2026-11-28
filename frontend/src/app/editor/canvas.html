@@ -3,6 +3,8 @@
   [style.background-size]="gridSize() + ' ' + gridSize()"
   [style.background-position]="gridPosition()"
   [style.cursor]="cursor()"
+  (dragover)="onDragOver($event)"
+  (drop)="onDrop($event)"
 >
   <svg
     #svg
