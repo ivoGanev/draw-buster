@@ -49,6 +49,8 @@ export interface Binding {
 export interface Bindings {
   start?: Binding;
   end?: Binding;
+  /** A speech bubble's tail tip. */
+  tail?: Binding;
 }
 
 export interface DrawElement {

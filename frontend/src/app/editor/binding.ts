@@ -5,7 +5,7 @@ export const BINDABLE: ReadonlySet<ElementType> = new Set(['rectangle', 'ellipse
 export const SNAP_PX = 12;
 const EPSILON = 0.01;
 
-export type End = 'start' | 'end';
+export type End = 'start' | 'end' | 'tail';
 
 export function findBindTarget(
   els: readonly DrawElement[],
@@ -41,38 +41,38 @@ export function withBinding(el: DrawElement, end: End, target: DrawElement | und
   return { ...el, bindings };
 }
 
-/** Drops bindings to elements outside `moving`, so an arrow dragged on its own comes loose. */
+/** Drops arrow bindings to elements outside `moving`, so an arrow dragged on its own comes loose. */
 export function detachFrom(el: DrawElement, moving: ReadonlySet<string>): DrawElement {
   const b = el.bindings;
   if (!b || (!b.start && !b.end)) return el;
-  const keepStart = b.start && moving.has(b.start.elementId);
-  const keepEnd = b.end && moving.has(b.end.elementId);
-  if (!!keepStart === !!b.start && !!keepEnd === !!b.end) return el;
-  const bindings: Bindings = {};
-  if (keepStart) bindings.start = b.start;
-  if (keepEnd) bindings.end = b.end;
+  const dropStart = !!b.start && !moving.has(b.start.elementId);
+  const dropEnd = !!b.end && !moving.has(b.end.elementId);
+  if (!dropStart && !dropEnd) return el;
+  const bindings: Bindings = { ...b };
+  if (dropStart) delete bindings.start;
+  if (dropEnd) delete bindings.end;
   return { ...el, bindings };
 }
 
 export function remapBindings(el: DrawElement, ids: ReadonlyMap<string, string>): DrawElement {
   const b = el.bindings;
-  if (!b || (!b.start && !b.end)) return el;
+  if (!b || (!b.start && !b.end && !b.tail)) return el;
   const bindings: Bindings = {};
-  const start = b.start && ids.get(b.start.elementId);
-  const end = b.end && ids.get(b.end.elementId);
-  if (b.start && start) bindings.start = { ...b.start, elementId: start };
-  if (b.end && end) bindings.end = { ...b.end, elementId: end };
+  for (const key of ['start', 'end', 'tail'] as const) {
+    const id = b[key] && ids.get(b[key].elementId);
+    if (b[key] && id) bindings[key] = { ...b[key], elementId: id };
+  }
   return { ...el, bindings };
 }
 
-/** Moves bound arrow ends to their anchors; returns the same array when nothing moved. */
+/** Moves bound arrow ends and bubble tails to their anchors; returns the same array when nothing moved. */
 export function resolveBindings(els: readonly DrawElement[]): readonly DrawElement[] {
   if (!els.some(isBound)) return els;
   const byId = new Map(els.map((el) => [el.id, el]));
   let changed = false;
   const out = els.map((el) => {
     if (!isBound(el)) return el;
-    const next = resolveArrow(el, byId);
+    const next = el.type === 'bubble' ? resolveTail(el, byId) : resolveArrow(el, byId);
     if (next !== el) changed = true;
     return next;
   });
@@ -80,7 +80,20 @@ export function resolveBindings(els: readonly DrawElement[]): readonly DrawEleme
 }
 
 function isBound(el: DrawElement): boolean {
+  if (el.type === 'bubble') return el.points.length > 0 && !!el.bindings?.tail;
   return el.type === 'arrow' && el.points.length >= 2 && !!(el.bindings?.start || el.bindings?.end);
+}
+
+// The bubble box can move freely; only the tail tip is pinned to its target.
+function resolveTail(el: DrawElement, byId: ReadonlyMap<string, DrawElement>): DrawElement {
+  const binding = el.bindings!.tail!;
+  const target = byId.get(binding.elementId);
+  const current: Point = [el.x + el.points[0][0], el.y + el.points[0][1]];
+  if (!target) return withBinding(el, 'tail', undefined, current);
+  if (!binding.anchor) return withBinding(el, 'tail', target, current);
+  const tip = anchorPoint(target, binding.anchor);
+  if (Math.abs(tip[0] - current[0]) < EPSILON && Math.abs(tip[1] - current[1]) < EPSILON) return el;
+  return { ...el, points: [[tip[0] - el.x, tip[1] - el.y], ...el.points.slice(1)] };
 }
 
 function resolveArrow(el: DrawElement, byId: ReadonlyMap<string, DrawElement>): DrawElement {

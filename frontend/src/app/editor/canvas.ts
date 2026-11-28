@@ -509,7 +509,9 @@ export class CanvasComponent {
     }
     const points = el.points.map((pt, i) => (i === index ? ([target[0] - el.x, target[1] - el.y] as Point) : pt));
     let next: DrawElement = { ...el, points };
-    if (el.type === 'arrow' && isConnector(el)) {
+    if (el.type === 'bubble') {
+      next = withBinding(next, 'tail', alt ? undefined : this.bindTarget(target, el.id, undefined), target);
+    } else if (el.type === 'arrow' && isConnector(el)) {
       const end = index === 0 ? 'start' : 'end';
       const other = el.bindings?.[index === 0 ? 'end' : 'start']?.elementId;
       next = withBinding(next, end, alt ? undefined : this.bindTarget(target, el.id, other), target);
