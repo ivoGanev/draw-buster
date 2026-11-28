@@ -7,19 +7,19 @@ import (
 )
 
 type Config struct {
-	Port          string
-	DatabaseURL   string
-	JWTSecret     []byte
-	CookieSecure  bool
-	AllowedOrigin string
+	Port         string
+	DatabaseURL  string
+	JWTSecret    []byte
+	CookieSecure bool
+	StaticDir    string
 }
 
 func Load() (Config, error) {
 	cfg := Config{
-		Port:          getenv("PORT", "8090"),
-		DatabaseURL:   getenv("DATABASE_URL", "postgres://drawbuster:drawbuster@localhost:5432/drawbuster?sslmode=disable"),
-		JWTSecret:     []byte(os.Getenv("JWT_SECRET")),
-		AllowedOrigin: getenv("ALLOWED_ORIGIN", "http://localhost:4200"),
+		Port:        getenv("PORT", "8090"),
+		DatabaseURL: getenv("DATABASE_URL", "postgres://drawbuster:drawbuster@localhost:5432/drawbuster?sslmode=disable"),
+		JWTSecret:   []byte(os.Getenv("JWT_SECRET")),
+		StaticDir:   os.Getenv("STATIC_DIR"),
 	}
 	cfg.CookieSecure, _ = strconv.ParseBool(getenv("COOKIE_SECURE", "false"))
 	if len(cfg.JWTSecret) < 32 {

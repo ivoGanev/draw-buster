@@ -10,11 +10,12 @@ import (
 	"syscall"
 	"time"
 
+	"drawbuster/internal/api"
 	"drawbuster/internal/config"
 	"drawbuster/internal/db"
+	"drawbuster/internal/store"
 
-	"github.com/go-chi/chi/v5"
-	"github.com/go-chi/chi/v5/middleware"
+	"github.com/joho/godotenv"
 )
 
 func main() {
@@ -25,6 +26,7 @@ func main() {
 }
 
 func run() error {
+	_ = godotenv.Load()
 	cfg, err := config.Load()
 	if err != nil {
 		return err
@@ -41,13 +43,11 @@ func run() error {
 		return err
 	}
 
-	r := chi.NewRouter()
-	r.Use(middleware.RequestID, middleware.RealIP, middleware.Logger, middleware.Recoverer)
-	r.Get("/api/health", func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusNoContent)
-	})
-
-	srv := &http.Server{Addr: ":" + cfg.Port, Handler: r, ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{
+		Addr:              ":" + cfg.Port,
+		Handler:           api.NewRouter(cfg, store.New(pool)),
+		ReadHeaderTimeout: 10 * time.Second,
+	}
 	go func() {
 		<-ctx.Done()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
