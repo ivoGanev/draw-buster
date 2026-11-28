@@ -25,6 +25,7 @@ export const DEFAULT_STYLE: ElementStyle = {
 const SAVE_DEBOUNCE_MS = 300;
 const SAVE_RETRY_MS = 3000;
 const MAX_HISTORY = 200;
+const PASTE_OFFSET = 20;
 export const MIN_ZOOM = 0.1;
 export const MAX_ZOOM = 8;
 
@@ -59,6 +60,7 @@ export class EditorStore {
   readonly canUndo = signal(false);
   readonly canRedo = signal(false);
   private gestureStart: readonly DrawElement[] | null = null;
+  private clipboard: readonly DrawElement[] = [];
 
   private saved = new Map<string, string>();
   private readonly serialized = new WeakMap<DrawElement, string>();
@@ -143,6 +145,51 @@ export class EditorStore {
     this.selectedIds.set(new Set());
   }
 
+  selectAll(): void {
+    this.selectedIds.set(new Set(this.elements().map((el) => el.id)));
+  }
+
+  copySelected(): void {
+    this.clipboard = this.selected();
+  }
+
+  cutSelected(): void {
+    this.copySelected();
+    this.deleteSelected();
+  }
+
+  paste(): void {
+    if (!this.clipboard.length) return;
+    this.clipboard = this.insertClones(this.clipboard);
+  }
+
+  duplicateSelected(): void {
+    this.insertClones(this.selected());
+  }
+
+  nudge(dx: number, dy: number): void {
+    this.updateElements(this.selectedIds(), (el) => ({ ...el, x: el.x + dx, y: el.y + dy }));
+  }
+
+  bringToFront(): void {
+    const ids = this.selectedIds();
+    if (!ids.size) return;
+    let z = this.nextZ();
+    const others = this.elements().filter((el) => !ids.has(el.id));
+    const moved = this.selected().map((el) => ({ ...el, zIndex: z++, version: el.version + 1 }));
+    this.commit([...others, ...moved]);
+  }
+
+  sendToBack(): void {
+    const ids = this.selectedIds();
+    const els = this.elements();
+    if (!ids.size || !els.length) return;
+    const sel = this.selected();
+    let z = els[0].zIndex - sel.length;
+    const moved = sel.map((el) => ({ ...el, zIndex: z++, version: el.version + 1 }));
+    this.commit([...moved, ...els.filter((el) => !ids.has(el.id))]);
+  }
+
   undo(): void {
     const prev = this.undoStack.pop();
     if (!prev) return;
@@ -186,6 +233,22 @@ export class EditorStore {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ upsert: diff.upsert, delete: diff.delete }),
     }).catch(() => undefined);
+  }
+
+  private insertClones(source: readonly DrawElement[]): DrawElement[] {
+    if (!source.length) return [];
+    let z = this.nextZ();
+    const clones = source.map((el) => ({
+      ...el,
+      id: crypto.randomUUID(),
+      x: el.x + PASTE_OFFSET,
+      y: el.y + PASTE_OFFSET,
+      zIndex: z++,
+      version: 1,
+    }));
+    this.commit([...this.elements(), ...clones]);
+    this.selectedIds.set(new Set(clones.map((el) => el.id)));
+    return clones;
   }
 
   private restore(snapshot: readonly DrawElement[]): void {

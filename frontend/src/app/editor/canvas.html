@@ -98,6 +98,55 @@
           </g>
         }
       </g>
+
+      <g class="overlay">
+        @if (selectionBox(); as b) {
+          <rect
+            [attr.x]="b.x - 5 * px()"
+            [attr.y]="b.y - 5 * px()"
+            [attr.width]="b.width + 10 * px()"
+            [attr.height]="b.height + 10 * px()"
+            fill="none"
+            stroke="#2f7fe0"
+            [attr.stroke-width]="1.5 * px()"
+            [attr.stroke-dasharray]="6 * px() + ' ' + 4 * px()"
+          />
+        }
+        @for (h of handles(); track $index) {
+          @if (h.kind === 'box') {
+            <rect
+              [attr.x]="h.x - 5 * px()"
+              [attr.y]="h.y - 5 * px()"
+              [attr.width]="10 * px()"
+              [attr.height]="10 * px()"
+              fill="#fff"
+              stroke="#2f7fe0"
+              [attr.stroke-width]="2 * px()"
+            />
+          } @else {
+            <circle
+              [attr.cx]="h.x"
+              [attr.cy]="h.y"
+              [attr.r]="6 * px()"
+              fill="#ffd23f"
+              stroke="#141414"
+              [attr.stroke-width]="2 * px()"
+            />
+          }
+        }
+        @if (marquee(); as m) {
+          <rect
+            [attr.x]="m.x"
+            [attr.y]="m.y"
+            [attr.width]="m.width"
+            [attr.height]="m.height"
+            fill="rgba(47, 127, 224, 0.08)"
+            stroke="#2f7fe0"
+            [attr.stroke-width]="px()"
+            [attr.stroke-dasharray]="4 * px() + ' ' + 3 * px()"
+          />
+        }
+      </g>
     </g>
   </svg>
 </div>

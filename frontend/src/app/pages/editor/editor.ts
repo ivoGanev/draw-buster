@@ -83,6 +83,37 @@ export class EditorPage implements OnInit, OnDestroy {
     } else if (mod && key === 'y') {
       e.preventDefault();
       this.store.redo();
+    } else if (mod && key === 'a') {
+      e.preventDefault();
+      this.store.tool.set('select');
+      this.store.selectAll();
+    } else if (mod && key === 'd') {
+      e.preventDefault();
+      this.store.duplicateSelected();
+    } else if (mod && key === 'c') {
+      this.store.copySelected();
+    } else if (mod && key === 'x') {
+      this.store.cutSelected();
+    } else if (mod && key === 'v') {
+      this.store.paste();
+    } else if (mod && key === ']') {
+      e.preventDefault();
+      this.store.bringToFront();
+    } else if (mod && key === '[') {
+      e.preventDefault();
+      this.store.sendToBack();
+    } else if (e.key === 'Delete' || e.key === 'Backspace') {
+      e.preventDefault();
+      this.store.deleteSelected();
+    } else if (e.key === 'Escape') {
+      this.store.selectedIds.set(new Set());
+      this.store.tool.set('select');
+    } else if (e.key.startsWith('Arrow') && this.store.selectedIds().size) {
+      e.preventDefault();
+      const step = e.shiftKey ? 10 : 1;
+      const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
+      const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
+      this.store.nudge(dx, dy);
     } else if (!mod && !e.altKey && TOOL_BY_KEY.has(key)) {
       this.store.tool.set(TOOL_BY_KEY.get(key)!);
     }

@@ -10,21 +10,59 @@ import {
 } from '@angular/core';
 import { DrawElement, Point } from '../core/models';
 import { EditorStore } from './editor.store';
-import { LINEAR, defaultTail, normalizeBox, snapAngle } from './geometry';
+import {
+  Box,
+  HANDLES,
+  Handle,
+  LINEAR,
+  bounds,
+  boxContains,
+  defaultTail,
+  hitTest,
+  normalizeBox,
+  resizeBox,
+  scaleElement,
+  snapAngle,
+  unionBounds,
+} from './geometry';
 import { renderElement } from './render';
 import { randomSeed } from './rough';
 
 type Drag =
   | { kind: 'pan'; startX: number; startY: number; viewX: number; viewY: number }
   | { kind: 'create'; id: string; start: Point }
-  | { kind: 'freehand'; id: string };
+  | { kind: 'freehand'; id: string }
+  | { kind: 'move'; start: Point; originals: DrawElement[]; clickedId: string; moved: boolean }
+  | { kind: 'resize'; handle: Handle; start: Point; box: Box; originals: DrawElement[] }
+  | { kind: 'point'; id: string; index: number }
+  | { kind: 'marquee'; start: Point; base: ReadonlySet<string> };
+
+interface HandleSpot {
+  kind: 'box' | 'point';
+  handle?: Handle;
+  index?: number;
+  x: number;
+  y: number;
+}
 
 const MIN_CREATE_SIZE = 4;
+const HIT_PX = 6;
+const HANDLE_PX = 9;
 const CLICK_SIZE: Partial<Record<DrawElement['type'], [number, number]>> = {
   rectangle: [160, 100],
   ellipse: [140, 100],
   diamond: [140, 110],
   bubble: [200, 110],
+};
+const HANDLE_CURSORS: Record<Handle, string> = {
+  n: 'ns-resize',
+  s: 'ns-resize',
+  e: 'ew-resize',
+  w: 'ew-resize',
+  ne: 'nesw-resize',
+  sw: 'nesw-resize',
+  nw: 'nwse-resize',
+  se: 'nwse-resize',
 };
 
 @Component({
@@ -39,6 +77,8 @@ export class CanvasComponent {
   readonly panKey = signal(false);
   private drag: Drag | null = null;
   protected readonly dragging = signal<Drag['kind'] | null>(null);
+  protected readonly marquee = signal<Box | null>(null);
+  private readonly hoverCursor = signal('default');
 
   protected readonly specs = computed(() => this.store.elements().map(renderElement));
   protected readonly patterns = computed(() => this.specs().flatMap((s) => (s.pattern ? [s.pattern] : [])));
@@ -51,12 +91,38 @@ export class CanvasComponent {
     const v = this.store.view();
     return `${v.x}px ${v.y}px`;
   });
+  protected readonly px = computed(() => 1 / this.store.view().zoom);
+
+  protected readonly selectionBox = computed(() => {
+    const sel = this.store.selected();
+    if (!sel.length || this.dragging() === 'create' || this.dragging() === 'freehand') return null;
+    if (sel.length === 1 && isTwoPointLine(sel[0])) return null;
+    return unionBounds(sel);
+  });
+
+  protected readonly handles = computed<HandleSpot[]>(() => {
+    const sel = this.store.selected();
+    if (!sel.length || this.store.editingId() || this.dragging() === 'create') return [];
+    if (sel.length === 1 && isTwoPointLine(sel[0])) {
+      const el = sel[0];
+      return el.points.map((p, index) => ({ kind: 'point', index, x: el.x + p[0], y: el.y + p[1] }));
+    }
+    const box = this.selectionBox();
+    if (!box) return [];
+    const spots: HandleSpot[] = HANDLES.map((handle) => ({ kind: 'box', handle, ...handlePos(box, handle) }));
+    if (sel.length === 1 && sel[0].type === 'bubble' && sel[0].points[0]) {
+      const el = sel[0];
+      spots.push({ kind: 'point', index: 0, x: el.x + el.points[0][0], y: el.y + el.points[0][1] });
+    }
+    return spots;
+  });
+
   protected readonly cursor = computed(() => {
     const d = this.dragging();
     if (d === 'pan') return 'grabbing';
     const tool = this.store.tool();
     if (this.panKey() || tool === 'hand') return 'grab';
-    if (tool === 'select') return 'default';
+    if (tool === 'select') return d === 'move' ? 'move' : this.hoverCursor();
     if (tool === 'text') return 'text';
     return 'crosshair';
   });
@@ -78,6 +144,15 @@ export class CanvasComponent {
     return [(e.clientX - rect.left - v.x) / v.zoom, (e.clientY - rect.top - v.y) / v.zoom];
   }
 
+  elementAt(p: Point): DrawElement | undefined {
+    const els = this.store.elements();
+    const tol = HIT_PX / this.store.view().zoom;
+    for (let i = els.length - 1; i >= 0; i--) {
+      if (hitTest(els[i], p, tol)) return els[i];
+    }
+    return undefined;
+  }
+
   protected onPointerDown(e: PointerEvent): void {
     const tool = this.store.tool();
     if (e.button === 1 || (e.button === 0 && (this.panKey() || tool === 'hand'))) {
@@ -87,13 +162,16 @@ export class CanvasComponent {
     }
     if (e.button !== 0) return;
     const p = this.toScene(e);
-    if (tool === 'select' || tool === 'hand') return;
-    if (tool === 'text') {
-      e.preventDefault();
-      this.createText(p);
+    if (tool === 'hand') return;
+    if (tool === 'select') {
+      this.selectDown(e, p);
       return;
     }
     e.preventDefault();
+    if (tool === 'text') {
+      this.createText(p);
+      return;
+    }
     this.store.beginGesture();
     const el = this.newElement(tool, p);
     this.store.addElement(el);
@@ -103,14 +181,45 @@ export class CanvasComponent {
 
   protected onPointerMove(e: PointerEvent): void {
     const drag = this.drag;
-    if (!drag) return;
-    if (drag.kind === 'pan') {
-      this.store.view.update((v) => ({ ...v, x: drag.viewX + e.clientX - drag.startX, y: drag.viewY + e.clientY - drag.startY }));
+    const p = this.toScene(e);
+    if (!drag) {
+      if (this.store.tool() === 'select') this.updateHover(p);
       return;
     }
-    const p = this.toScene(e);
-    if (drag.kind === 'create') this.resizeNew(drag.id, drag.start, p, e.shiftKey);
-    else if (drag.kind === 'freehand') this.extendFreehand(drag.id, p);
+    switch (drag.kind) {
+      case 'pan':
+        this.store.view.update((v) => ({ ...v, x: drag.viewX + e.clientX - drag.startX, y: drag.viewY + e.clientY - drag.startY }));
+        break;
+      case 'create':
+        this.resizeNew(drag.id, drag.start, p, e.shiftKey);
+        break;
+      case 'freehand':
+        this.extendFreehand(drag.id, p);
+        break;
+      case 'move':
+        this.moveSelection(drag, p, e.shiftKey);
+        break;
+      case 'resize': {
+        const single = drag.originals.length === 1 ? drag.originals[0] : null;
+        const keepRatio = e.shiftKey || single?.type === 'text';
+        const box = resizeBox(drag.box, drag.handle, p[0] - drag.start[0], p[1] - drag.start[1], keepRatio);
+        this.replaceMany(drag.originals.map((o) => scaleElement(o, drag.box, box)));
+        break;
+      }
+      case 'point':
+        this.movePoint(drag.id, drag.index, p, e.shiftKey);
+        break;
+      case 'marquee': {
+        const box = normalizeBox(drag.start, p);
+        this.marquee.set(box);
+        const ids = new Set(drag.base);
+        for (const el of this.store.elements()) {
+          if (boxContains(box, bounds(el))) ids.add(el.id);
+        }
+        this.store.selectedIds.set(ids);
+        break;
+      }
+    }
   }
 
   protected onPointerUp(e: PointerEvent): void {
@@ -119,7 +228,108 @@ export class CanvasComponent {
     this.drag = null;
     this.dragging.set(null);
     this.svg().nativeElement.releasePointerCapture?.(e.pointerId);
-    if (drag.kind === 'create' || drag.kind === 'freehand') this.finishCreate(drag.id);
+    switch (drag.kind) {
+      case 'create':
+      case 'freehand':
+        this.finishCreate(drag.id);
+        break;
+      case 'move':
+        if (!drag.moved && !e.shiftKey && drag.originals.length > 1) {
+          this.store.selectedIds.set(new Set([drag.clickedId]));
+        }
+        this.store.endGesture();
+        break;
+      case 'resize':
+      case 'point':
+        this.store.endGesture();
+        break;
+      case 'marquee':
+        this.marquee.set(null);
+        break;
+    }
+  }
+
+  private selectDown(e: PointerEvent, p: Point): void {
+    const handle = this.handleAt(p);
+    if (handle) {
+      this.store.beginGesture();
+      if (handle.kind === 'point') {
+        this.startDrag(e, { kind: 'point', id: this.store.selected()[0].id, index: handle.index! });
+      } else {
+        this.startDrag(e, {
+          kind: 'resize',
+          handle: handle.handle!,
+          start: p,
+          box: this.selectionBox()!,
+          originals: this.store.selected(),
+        });
+      }
+      return;
+    }
+    const hit = this.elementAt(p);
+    const ids = this.store.selectedIds();
+    if (!hit) {
+      const base = e.shiftKey ? ids : new Set<string>();
+      this.store.selectedIds.set(base);
+      this.startDrag(e, { kind: 'marquee', start: p, base });
+      return;
+    }
+    if (e.shiftKey) {
+      const next = new Set(ids);
+      if (next.has(hit.id)) {
+        next.delete(hit.id);
+        this.store.selectedIds.set(next);
+        return;
+      }
+      next.add(hit.id);
+      this.store.selectedIds.set(next);
+    } else if (!ids.has(hit.id)) {
+      this.store.selectedIds.set(new Set([hit.id]));
+    }
+    this.store.beginGesture();
+    this.startDrag(e, { kind: 'move', start: p, originals: this.store.selected(), clickedId: hit.id, moved: false });
+  }
+
+  private handleAt(p: Point): HandleSpot | undefined {
+    const tol = HANDLE_PX / this.store.view().zoom;
+    const spots = this.handles();
+    for (let i = spots.length - 1; i >= 0; i--) {
+      if (Math.abs(spots[i].x - p[0]) <= tol && Math.abs(spots[i].y - p[1]) <= tol) return spots[i];
+    }
+    return undefined;
+  }
+
+  private updateHover(p: Point): void {
+    const handle = this.handleAt(p);
+    if (handle) {
+      this.hoverCursor.set(handle.kind === 'point' ? 'pointer' : HANDLE_CURSORS[handle.handle!]);
+    } else {
+      this.hoverCursor.set(this.elementAt(p) ? 'move' : 'default');
+    }
+  }
+
+  private moveSelection(drag: Extract<Drag, { kind: 'move' }>, p: Point, shift: boolean): void {
+    let dx = p[0] - drag.start[0];
+    let dy = p[1] - drag.start[1];
+    if (!drag.moved && Math.hypot(dx, dy) * this.store.view().zoom < 2) return;
+    drag.moved = true;
+    if (shift) {
+      if (Math.abs(dx) > Math.abs(dy)) dy = 0;
+      else dx = 0;
+    }
+    this.replaceMany(drag.originals.map((o) => ({ ...o, x: o.x + dx, y: o.y + dy })));
+  }
+
+  private movePoint(id: string, index: number, p: Point, shift: boolean): void {
+    const el = this.store.byId(id);
+    if (!el) return;
+    let target = p;
+    if (shift && isTwoPointLine(el)) {
+      const other = el.points[1 - index];
+      target = snapAngle([el.x + other[0], el.y + other[1]], p);
+    }
+    const points = el.points.map((pt, i) => (i === index ? ([target[0] - el.x, target[1] - el.y] as Point) : pt));
+    this.replace({ ...el, points });
   }
 
   private startDrag(e: PointerEvent, drag: Drag): void {
@@ -220,6 +430,21 @@ export class CanvasComponent {
   }
 
   private replace(next: DrawElement): void {
-    this.store.setElements(this.store.elements().map((el) => (el.id === next.id ? next : el)));
+    this.replaceMany([next]);
   }
+
+  private replaceMany(next: DrawElement[]): void {
+    const byId = new Map(next.map((el) => [el.id, el]));
+    this.store.setElements(this.store.elements().map((el) => byId.get(el.id) ?? el));
+  }
+}
+
+function isTwoPointLine(el: DrawElement): boolean {
+  return (el.type === 'line' || el.type === 'arrow') && el.points.length === 2;
+}
+
+function handlePos(box: Box, handle: Handle): { x: number; y: number } {
+  const x = handle.includes('w') ? box.x : handle.includes('e') ? box.x + box.width : box.x + box.width / 2;
+  const y = handle.includes('n') ? box.y : handle.includes('s') ? box.y + box.height : box.y + box.height / 2;
+  return { x, y };
 }

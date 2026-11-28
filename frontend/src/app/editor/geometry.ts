@@ -33,7 +33,7 @@ export function bounds(el: DrawElement): Box {
   return { x: el.x, y: el.y, width: el.width, height: el.height };
 }
 
-export function unionBounds(els: DrawElement[]): Box | null {
+export function unionBounds(els: readonly DrawElement[], withTails = false): Box | null {
   if (!els.length) return null;
   let minX = Infinity;
   let minY = Infinity;
@@ -45,7 +45,7 @@ export function unionBounds(els: DrawElement[]): Box | null {
     minY = Math.min(minY, b.y);
     maxX = Math.max(maxX, b.x + b.width);
     maxY = Math.max(maxY, b.y + b.height);
-    if (el.type === 'bubble' && el.points[0]) {
+    if (withTails && el.type === 'bubble' && el.points[0]) {
       minX = Math.min(minX, el.x + el.points[0][0]);
       minY = Math.min(minY, el.y + el.points[0][1]);
       maxX = Math.max(maxX, el.x + el.points[0][0]);
