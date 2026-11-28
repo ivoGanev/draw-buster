@@ -6,7 +6,7 @@ const FONTS = [
   { family: 'Comic Neue', weight: 400, url: '/fonts/comic-neue-latin-400-normal.woff2' },
   { family: 'Comic Neue', weight: 700, url: '/fonts/comic-neue-latin-700-normal.woff2' },
 ];
-const PAPER = '#fffaf0';
+const BACKGROUND = '#ffffff';
 const PNG_SCALE = 2;
 
 let fontCss: Promise<string> | null = null;
@@ -51,7 +51,7 @@ export async function buildSvg(content: SVGGElement, elements: readonly DrawElem
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${x} ${y} ${width} ${height}">` +
     `<style>${css}</style>` +
-    `<rect x="${x}" y="${y}" width="${width}" height="${height}" fill="${PAPER}"/>` +
+    `<rect x="${x}" y="${y}" width="${width}" height="${height}" fill="${BACKGROUND}"/>` +
     body +
     `</svg>`;
   return { svg, width, height };
