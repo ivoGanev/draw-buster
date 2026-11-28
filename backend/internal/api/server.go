@@ -32,6 +32,12 @@ func NewRouter(cfg config.Config, st *store.Store) http.Handler {
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
 			r.Get("/auth/me", s.me)
+			r.Get("/boards", s.listBoards)
+			r.Post("/boards", s.createBoard)
+			r.Get("/boards/{boardID}", s.getBoard)
+			r.Patch("/boards/{boardID}", s.renameBoard)
+			r.Delete("/boards/{boardID}", s.deleteBoard)
+			r.Put("/boards/{boardID}/elements", s.applyChanges)
 		})
 	})
 	return r
