@@ -1,6 +1,7 @@
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ApiService } from '../core/api.service';
 import { DrawElement, ElementStyle, ElementType, Point } from '../core/models';
+import { detachFrom, remapBindings, resolveBindings } from './binding';
 import { unionBounds } from './geometry';
 import { randomSeed } from './rough';
 import { BUBBLE_PADDING, LINE_HEIGHT, textBox, wrapText } from './text';
@@ -124,10 +125,11 @@ export class EditorStore {
 
   /** Writes without recording history; wrap in begin/endGesture or use commit(). */
   setElements(next: readonly DrawElement[]): void {
-    this.elements.set(next);
+    this.elements.set(resolveBindings(next));
   }
 
   commit(next: readonly DrawElement[]): void {
+    next = resolveBindings(next);
     if (sameElements(next, this.elements())) return;
     if (!this.gestureStart) this.pushUndo(this.elements());
     this.elements.set(next);
@@ -251,7 +253,8 @@ export class EditorStore {
   }
 
   nudge(dx: number, dy: number): void {
-    this.updateElements(this.selectedIds(), (el) => ({ ...el, x: el.x + dx, y: el.y + dy }));
+    const ids = this.selectedIds();
+    this.updateElements(ids, (el) => detachFrom({ ...el, x: el.x + dx, y: el.y + dy }, ids));
   }
 
   bringToFront(): void {
@@ -321,14 +324,13 @@ export class EditorStore {
   private insertClones(source: readonly DrawElement[]): DrawElement[] {
     if (!source.length) return [];
     let z = this.nextZ();
-    const clones = source.map((el) => ({
-      ...el,
-      id: crypto.randomUUID(),
-      x: el.x + PASTE_OFFSET,
-      y: el.y + PASTE_OFFSET,
-      zIndex: z++,
-      version: 1,
-    }));
+    const ids = new Map(source.map((el) => [el.id, crypto.randomUUID()]));
+    const clones = source.map((el) =>
+      remapBindings(
+        { ...el, id: ids.get(el.id)!, x: el.x + PASTE_OFFSET, y: el.y + PASTE_OFFSET, zIndex: z++, version: 1 },
+        ids,
+      ),
+    );
     this.commit([...this.elements(), ...clones]);
     this.selectedIds.set(new Set(clones.map((el) => el.id)));
     return clones;

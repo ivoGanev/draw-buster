@@ -103,6 +103,32 @@
       </g>
 
       <g class="overlay">
+        @if (snapTarget(); as t) {
+          <g class="snap" fill="none" stroke="#2f7fe0" stroke-opacity="0.55" [attr.stroke-width]="4 * px()">
+            @switch (t.type) {
+              @case ('ellipse') {
+                <ellipse
+                  [attr.cx]="t.x + t.width / 2"
+                  [attr.cy]="t.y + t.height / 2"
+                  [attr.rx]="t.width / 2 + 5 * px()"
+                  [attr.ry]="t.height / 2 + 5 * px()"
+                />
+              }
+              @case ('diamond') {
+                <polygon [attr.points]="diamondPoints(t)" />
+              }
+              @default {
+                <rect
+                  [attr.x]="t.x - 5 * px()"
+                  [attr.y]="t.y - 5 * px()"
+                  [attr.width]="t.width + 10 * px()"
+                  [attr.height]="t.height + 10 * px()"
+                  [attr.rx]="8 * px()"
+                />
+              }
+            }
+          </g>
+        }
         @if (selectionBox(); as b) {
           <rect
             [attr.x]="b.x - 5 * px()"
