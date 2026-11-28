@@ -1,0 +1,72 @@
+<main class="splash halftone-bg">
+  <section class="hero">
+    <div class="burst" aria-hidden="true">
+      <svg viewBox="0 0 200 200">
+        <polygon
+          points="100,4 118,52 168,22 146,74 198,84 152,110 186,152 132,140 128,196 100,152 72,196 68,140 14,152 48,110 2,84 54,74 32,22 82,52"
+        />
+      </svg>
+      <span>POW!</span>
+    </div>
+    <h1 class="logo">Draw<br />Buster!</h1>
+    <p class="tagline">Sketch diagrams like a comic book.</p>
+  </section>
+
+  <form class="card panel" (submit)="submit($event)">
+    <div class="tabs" role="tablist">
+      <button
+        type="button"
+        role="tab"
+        [class.active]="mode() === 'login'"
+        [attr.aria-selected]="mode() === 'login'"
+        (click)="setMode('login')"
+      >
+        Log in
+      </button>
+      <button
+        type="button"
+        role="tab"
+        [class.active]="mode() === 'register'"
+        [attr.aria-selected]="mode() === 'register'"
+        (click)="setMode('register')"
+      >
+        Sign up
+      </button>
+    </div>
+
+    <div class="field">
+      <label for="email">Email</label>
+      <input
+        id="email"
+        type="email"
+        autocomplete="email"
+        required
+        [value]="email()"
+        (input)="email.set($any($event.target).value)"
+      />
+    </div>
+    <div class="field">
+      <label for="password">Password</label>
+      <input
+        id="password"
+        type="password"
+        required
+        minlength="8"
+        [attr.autocomplete]="mode() === 'login' ? 'current-password' : 'new-password'"
+        [value]="password()"
+        (input)="password.set($any($event.target).value)"
+      />
+      @if (mode() === 'register') {
+        <small class="hint">At least 8 characters.</small>
+      }
+    </div>
+
+    @if (error()) {
+      <p class="error-text" role="alert">{{ error() }}</p>
+    }
+
+    <button class="btn primary submit" type="submit" [disabled]="busy()">
+      {{ mode() === 'login' ? "Let's draw!" : 'Create account' }}
+    </button>
+  </form>
+</main>
