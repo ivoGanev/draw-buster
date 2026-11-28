@@ -80,12 +80,13 @@ export function resolveBindings(els: readonly DrawElement[]): readonly DrawEleme
 }
 
 function isBound(el: DrawElement): boolean {
-  return el.type === 'arrow' && el.points.length === 2 && !!(el.bindings?.start || el.bindings?.end);
+  return el.type === 'arrow' && el.points.length >= 2 && !!(el.bindings?.start || el.bindings?.end);
 }
 
 function resolveArrow(el: DrawElement, byId: ReadonlyMap<string, DrawElement>): DrawElement {
+  const last = el.points[el.points.length - 1];
   const absStart: Point = [el.x + el.points[0][0], el.y + el.points[0][1]];
-  const absEnd: Point = [el.x + el.points[1][0], el.y + el.points[1][1]];
+  const absEnd: Point = [el.x + last[0], el.y + last[1]];
   const bindings: Bindings = { ...el.bindings };
   let bindingsChanged = false;
 
@@ -119,7 +120,15 @@ function resolveArrow(el: DrawElement, byId: ReadonlyMap<string, DrawElement>): 
   if (moved) {
     next.x = start[0];
     next.y = start[1];
-    next.points = [[0, 0], [end[0] - start[0], end[1] - start[1]]];
+    const points: Point[] = [[0, 0], [end[0] - start[0], end[1] - start[1]]];
+    if (el.points.length === 3) {
+      // Shift the bend by the ends' average movement so the curve keeps its shape.
+      const dx = (start[0] - absStart[0] + end[0] - absEnd[0]) / 2;
+      const dy = (start[1] - absStart[1] + end[1] - absEnd[1]) / 2;
+      const bend: Point = [el.x + el.points[1][0] + dx - start[0], el.y + el.points[1][1] + dy - start[1]];
+      points.splice(1, 0, bend);
+    }
+    next.points = points;
   }
   return next;
 }

@@ -19,7 +19,9 @@ import {
   bounds,
   boxContains,
   defaultTail,
+  distToLine,
   hitTest,
+  isConnector,
   normalizeBox,
   resizeBox,
   scaleElement,
@@ -39,10 +41,11 @@ type Drag =
   | { kind: 'move'; start: Point; originals: DrawElement[]; clickedId: string; moved: boolean }
   | { kind: 'resize'; handle: Handle; start: Point; box: Box; originals: DrawElement[] }
   | { kind: 'point'; id: string; index: number }
+  | { kind: 'bend'; id: string }
   | { kind: 'marquee'; start: Point; base: ReadonlySet<string> };
 
 interface HandleSpot {
-  kind: 'box' | 'point';
+  kind: 'box' | 'point' | 'bend';
   handle?: Handle;
   index?: number;
   x: number;
@@ -52,6 +55,7 @@ interface HandleSpot {
 const MIN_CREATE_SIZE = 4;
 const HIT_PX = 6;
 const HANDLE_PX = 9;
+const STRAIGHTEN_PX = 6;
 const CLICK_SIZE: Partial<Record<DrawElement['type'], [number, number]>> = {
   rectangle: [160, 100],
   ellipse: [140, 100],
@@ -107,16 +111,28 @@ export class CanvasComponent {
   protected readonly selectionBox = computed(() => {
     const sel = this.store.selected();
     if (!sel.length || this.dragging() === 'create' || this.dragging() === 'freehand') return null;
-    if (sel.length === 1 && isTwoPointLine(sel[0])) return null;
+    if (sel.length === 1 && isConnector(sel[0])) return null;
     return unionBounds(sel);
   });
 
   protected readonly handles = computed<HandleSpot[]>(() => {
     const sel = this.store.selected();
     if (!sel.length || this.store.editingId() || this.dragging() === 'create') return [];
-    if (sel.length === 1 && isTwoPointLine(sel[0])) {
+    if (sel.length === 1 && isConnector(sel[0])) {
       const el = sel[0];
-      return el.points.map((p, index) => ({ kind: 'point', index, x: el.x + p[0], y: el.y + p[1] }));
+      const last = el.points.length - 1;
+      const [sx, sy] = el.points[0];
+      const [ex, ey] = el.points[last];
+      const spots: HandleSpot[] = [
+        { kind: 'point', index: 0, x: el.x + sx, y: el.y + sy },
+        { kind: 'point', index: last, x: el.x + ex, y: el.y + ey },
+      ];
+      const longEnough = Math.hypot(ex - sx, ey - sy) * this.store.view().zoom > HANDLE_PX * 4;
+      if (el.type === 'arrow' && (longEnough || last === 2)) {
+        const [bx, by] = last === 2 ? el.points[1] : [(sx + ex) / 2, (sy + ey) / 2];
+        spots.push({ kind: 'bend', x: el.x + bx, y: el.y + by });
+      }
+      return spots;
     }
     const box = this.selectionBox();
     if (!box) return [];
@@ -284,6 +300,9 @@ export class CanvasComponent {
       case 'point':
         this.movePoint(drag.id, drag.index, p, e.shiftKey, e.altKey);
         break;
+      case 'bend':
+        this.moveBend(drag.id, p);
+        break;
       case 'marquee': {
         const box = normalizeBox(drag.start, p);
         this.marquee.set(box);
@@ -320,6 +339,10 @@ export class CanvasComponent {
         }
         this.store.endGesture();
         break;
+      case 'bend':
+        this.straightenIfFlat(drag.id);
+        this.store.endGesture();
+        break;
       case 'resize':
       case 'point':
         this.store.endGesture();
@@ -347,6 +370,11 @@ export class CanvasComponent {
   protected onDoubleClick(e: MouseEvent): void {
     if (this.store.tool() !== 'select' || this.store.editingId()) return;
     const p = this.toScene(e);
+    const handle = this.handleAt(p);
+    if (handle?.kind === 'bend') {
+      this.straighten(this.store.selected()[0].id);
+      return;
+    }
     const hit = this.elementAt(p);
     if (hit?.type === 'text' || hit?.type === 'bubble' || hit?.type === 'icon') this.store.startEditing(hit.id);
     else if (!hit) this.createText(p);
@@ -370,6 +398,8 @@ export class CanvasComponent {
       this.store.beginGesture();
       if (handle.kind === 'point') {
         this.startDrag(e, { kind: 'point', id: this.store.selected()[0].id, index: handle.index! });
+      } else if (handle.kind === 'bend') {
+        this.startDrag(e, { kind: 'bend', id: this.store.selected()[0].id });
       } else {
         this.startDrag(e, {
           kind: 'resize',
@@ -423,7 +453,7 @@ export class CanvasComponent {
   private updateHover(p: Point): void {
     const handle = this.handleAt(p);
     if (handle) {
-      this.hoverCursor.set(handle.kind === 'point' ? 'pointer' : HANDLE_CURSORS[handle.handle!]);
+      this.hoverCursor.set(handle.kind === 'box' ? HANDLE_CURSORS[handle.handle!] : 'pointer');
     } else {
       this.hoverCursor.set(this.elementAt(p) ? 'move' : 'default');
     }
@@ -445,19 +475,41 @@ export class CanvasComponent {
   private movePoint(id: string, index: number, p: Point, shift: boolean, alt: boolean): void {
     const el = this.store.byId(id);
     if (!el) return;
+    const last = el.points.length - 1;
     let target = p;
-    if (shift && isTwoPointLine(el)) {
-      const other = el.points[1 - index];
+    if (shift && isConnector(el)) {
+      const other = el.points[index === 0 ? last : 0];
       target = snapAngle([el.x + other[0], el.y + other[1]], p);
     }
     const points = el.points.map((pt, i) => (i === index ? ([target[0] - el.x, target[1] - el.y] as Point) : pt));
     let next: DrawElement = { ...el, points };
-    if (el.type === 'arrow' && isTwoPointLine(el)) {
+    if (el.type === 'arrow' && isConnector(el)) {
       const end = index === 0 ? 'start' : 'end';
       const other = el.bindings?.[index === 0 ? 'end' : 'start']?.elementId;
       next = withBinding(next, end, alt ? undefined : this.bindTarget(target, el.id, other), target);
     }
     this.replace(next);
+  }
+
+  private moveBend(id: string, p: Point): void {
+    const el = this.store.byId(id);
+    if (!el || el.type !== 'arrow') return;
+    const start = el.points[0];
+    const end = el.points[el.points.length - 1];
+    this.replace({ ...el, points: [start, [p[0] - el.x, p[1] - el.y], end] });
+  }
+
+  private straightenIfFlat(id: string): void {
+    const el = this.store.byId(id);
+    if (!el || el.points.length !== 3) return;
+    const [s, m, e] = el.points;
+    if (distToLine(m, s, e) * this.store.view().zoom < STRAIGHTEN_PX) this.straighten(id);
+  }
+
+  private straighten(id: string): void {
+    const el = this.store.byId(id);
+    if (!el || el.points.length !== 3) return;
+    this.store.updateElements(new Set([id]), (x) => ({ ...x, points: [x.points[0], x.points[2]] }));
   }
 
   private bindTarget(p: Point, arrowId: string, otherEnd: string | undefined): DrawElement | undefined {
@@ -575,10 +627,6 @@ export class CanvasComponent {
     const byId = new Map(next.map((el) => [el.id, el]));
     this.store.setElements(this.store.elements().map((el) => byId.get(el.id) ?? el));
   }
-}
-
-function isTwoPointLine(el: DrawElement): boolean {
-  return (el.type === 'line' || el.type === 'arrow') && el.points.length === 2;
 }
 
 function handlePos(box: Box, handle: Handle): { x: number; y: number } {

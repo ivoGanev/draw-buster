@@ -17,13 +17,48 @@ export function isLinear(el: DrawElement): boolean {
   return LINEAR.has(el.type);
 }
 
+/** Straight lines and arrows, plus arrows bent through a middle point; they get end handles. */
+export function isConnector(el: DrawElement): boolean {
+  return (el.type === 'line' && el.points.length === 2) || (el.type === 'arrow' && (el.points.length === 2 || el.points.length === 3));
+}
+
+export function isBent(el: DrawElement): boolean {
+  return el.type === 'arrow' && el.points.length === 3;
+}
+
+// The bend point sits on the curve, so the quadratic control is pushed past it.
+export function curveControl(start: Point, bend: Point, end: Point): Point {
+  return [2 * bend[0] - (start[0] + end[0]) / 2, 2 * bend[1] - (start[1] + end[1]) / 2];
+}
+
+/** The drawn path in local coordinates, with a bent arrow sampled along its curve. */
+export function pathPoints(el: DrawElement): Point[] {
+  if (!isBent(el)) return el.points;
+  const [s, m, e] = el.points;
+  const c = curveControl(s, m, e);
+  const pts: Point[] = [];
+  const steps = 24;
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const u = 1 - t;
+    pts.push([u * u * s[0] + 2 * u * t * c[0] + t * t * e[0], u * u * s[1] + 2 * u * t * c[1] + t * t * e[1]]);
+  }
+  return pts;
+}
+
+export function distToLine(p: Point, a: Point, b: Point): number {
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  if (len < 1e-6) return Math.hypot(p[0] - a[0], p[1] - a[1]);
+  return Math.abs((b[0] - a[0]) * (a[1] - p[1]) - (a[0] - p[0]) * (b[1] - a[1])) / len;
+}
+
 export function bounds(el: DrawElement): Box {
   if (isLinear(el) && el.points.length) {
     let minX = Infinity;
     let minY = Infinity;
     let maxX = -Infinity;
     let maxY = -Infinity;
-    for (const [px, py] of el.points) {
+    for (const [px, py] of pathPoints(el)) {
       minX = Math.min(minX, px);
       minY = Math.min(minY, py);
       maxX = Math.max(maxX, px);
@@ -99,7 +134,7 @@ function distToSegment(p: Point, a: Point, b: Point): number {
 export function hitTest(el: DrawElement, p: Point, tolerance: number): boolean {
   const tol = tolerance + el.style.strokeWidth / 2;
   if (isLinear(el)) {
-    const pts = el.points.map(([x, y]) => [el.x + x, el.y + y] as Point);
+    const pts = pathPoints(el).map(([x, y]) => [el.x + x, el.y + y] as Point);
     if (pts.length === 1) return Math.hypot(p[0] - pts[0][0], p[1] - pts[0][1]) <= tol;
     for (let i = 0; i < pts.length - 1; i++) {
       if (distToSegment(p, pts[i], pts[i + 1]) <= tol) return true;

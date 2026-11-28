@@ -1,5 +1,5 @@
 import { DrawElement, FillStyle, Point } from '../core/models';
-import { bubbleOutline } from './geometry';
+import { bubbleOutline, curveControl, isBent } from './geometry';
 import { ICON_BY_ID, Prim } from './icons';
 import {
   ellipsePath,
@@ -7,6 +7,7 @@ import {
   polygonPath,
   roughEllipse,
   roughLine,
+  roughCurve,
   roughPolyline,
   seededRandom,
   smoothPath,
@@ -76,6 +77,14 @@ function build(el: DrawElement): RenderSpec {
     }
     case 'line':
     case 'arrow': {
+      if (isBent(el)) {
+        const [s, m, e] = el.points;
+        const c = curveControl(s, m, e);
+        for (let i = 0; i < passes; i++) strokes.push(roughCurve(s, c, e, rand, style.roughness));
+        // The arrowhead follows the curve's tangent at the tip, which points from the control.
+        strokes.push(...arrowHead([c, e], style.strokeWidth, rand, style.roughness));
+        break;
+      }
       for (let i = 0; i < passes; i++) strokes.push(roughPolyline(el.points, false, rand, style.roughness));
       if (el.type === 'arrow' && el.points.length >= 2) {
         strokes.push(...arrowHead(el.points, style.strokeWidth, rand, style.roughness));

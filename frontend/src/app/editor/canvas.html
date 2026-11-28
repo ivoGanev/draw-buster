@@ -152,6 +152,15 @@
               stroke="#2f7fe0"
               [attr.stroke-width]="2 * px()"
             />
+          } @else if (h.kind === 'bend') {
+            <circle
+              [attr.cx]="h.x"
+              [attr.cy]="h.y"
+              [attr.r]="5 * px()"
+              fill="#fff"
+              stroke="#2f7fe0"
+              [attr.stroke-width]="2 * px()"
+            />
           } @else {
             <circle
               [attr.cx]="h.x"

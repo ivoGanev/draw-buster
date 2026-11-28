@@ -40,6 +40,20 @@ export function roughLine(a: Point, b: Point, rand: Rand, roughness: number): st
   return `M${f(ax)} ${f(ay)}C${f(c1x)} ${f(c1y)} ${f(c2x)} ${f(c2y)} ${f(bx)} ${f(by)}`;
 }
 
+export function roughCurve(a: Point, control: Point, b: Point, rand: Rand, roughness: number): string {
+  if (roughness <= 0) {
+    return `M${f(a[0])} ${f(a[1])}Q${f(control[0])} ${f(control[1])} ${f(b[0])} ${f(b[1])}`;
+  }
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const end = Math.min(1.6, len * 0.06) * roughness;
+  const bend = Math.min(len * 0.02, 4) * roughness;
+  return (
+    `M${f(a[0] + jitter(rand, end))} ${f(a[1] + jitter(rand, end))}` +
+    `Q${f(control[0] + jitter(rand, bend))} ${f(control[1] + jitter(rand, bend))} ` +
+    `${f(b[0] + jitter(rand, end))} ${f(b[1] + jitter(rand, end))}`
+  );
+}
+
 export function roughPolyline(points: Point[], closed: boolean, rand: Rand, roughness: number): string {
   let d = '';
   const n = points.length;
