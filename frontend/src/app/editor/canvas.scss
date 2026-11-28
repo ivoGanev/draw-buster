@@ -18,3 +18,17 @@
   height: 100%;
   user-select: none;
 }
+
+.text-editor {
+  position: absolute;
+  margin: 0;
+  padding: 0;
+  border: none;
+  outline: 1px dashed rgba(47, 127, 224, 0.6);
+  background: transparent;
+  resize: none;
+  overflow: hidden;
+  line-height: 1.25;
+  white-space: pre-wrap;
+  caret-color: var(--red);
+}

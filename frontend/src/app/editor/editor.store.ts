@@ -1,6 +1,8 @@
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ApiService } from '../core/api.service';
 import { DrawElement, ElementStyle, ElementType } from '../core/models';
+import { unionBounds } from './geometry';
+import { BUBBLE_PADDING, LINE_HEIGHT, textBox, wrapText } from './text';
 
 export type Tool = 'select' | 'hand' | ElementType;
 export type SaveState = 'saved' | 'dirty' | 'saving' | 'error';
@@ -143,6 +145,58 @@ export class EditorStore {
     if (!ids.size) return;
     this.commit(this.elements().filter((el) => !ids.has(el.id)));
     this.selectedIds.set(new Set());
+  }
+
+  startEditing(id: string): void {
+    const el = this.byId(id);
+    if (!el || (el.type !== 'text' && el.type !== 'bubble')) return;
+    this.stopEditing();
+    this.beginGesture();
+    this.tool.set('select');
+    this.selectedIds.set(new Set([id]));
+    this.editingId.set(id);
+  }
+
+  stopEditing(): void {
+    const id = this.editingId();
+    if (!id) return;
+    this.editingId.set(null);
+    const el = this.byId(id);
+    if (el?.type === 'text' && !el.style.text?.trim()) {
+      this.setElements(this.elements().filter((x) => x.id !== id));
+      this.selectedIds.set(new Set());
+    }
+    this.endGesture();
+  }
+
+  setText(id: string, text: string): void {
+    this.updateElements(new Set([id]), (el) => withText(el, text), false);
+  }
+
+  applyStyle(patch: Partial<ElementStyle>): void {
+    const rest = { ...patch };
+    delete rest.text;
+    this.style.update((s) => ({ ...s, ...rest }));
+    const ids = this.selectedIds();
+    if (ids.size) this.updateElements(ids, (el) => withText({ ...el, style: { ...el.style, ...rest } }, el.style.text ?? ''));
+  }
+
+  zoomToFit(viewportWidth: number, viewportHeight: number): void {
+    const box = unionBounds(this.elements(), true);
+    if (!box) {
+      this.view.set({ x: 0, y: 0, zoom: 1 });
+      return;
+    }
+    const pad = 80;
+    const zoom = Math.min(
+      MAX_ZOOM,
+      Math.max(MIN_ZOOM, Math.min((viewportWidth - pad * 2) / (box.width || 1), (viewportHeight - pad * 2) / (box.height || 1), 2)),
+    );
+    this.view.set({
+      zoom,
+      x: viewportWidth / 2 - (box.x + box.width / 2) * zoom,
+      y: viewportHeight / 2 - (box.y + box.height / 2) * zoom,
+    });
   }
 
   selectAll(): void {
@@ -324,6 +378,24 @@ export class EditorStore {
       },
     });
   }
+}
+
+function withText(el: DrawElement, text: string): DrawElement {
+  if (el.type !== 'text' && el.type !== 'bubble') return el;
+  const style = { ...el.style, text };
+  if (el.type === 'text') {
+    return { ...el, style, ...textBox(text, style.font, style.fontSize) };
+  }
+  if (el.type === 'bubble') {
+    const lines = wrapText(text, style.font, style.fontSize, Math.max(10, el.width - BUBBLE_PADDING * 2));
+    const needed = Math.ceil(lines.length * style.fontSize * LINE_HEIGHT + BUBBLE_PADDING * 2);
+    if (needed > el.height) {
+      const grow = needed - el.height;
+      const points = el.points.map(([x, y]) => [x, y > el.height ? y + grow : y] as [number, number]);
+      return { ...el, style, height: needed, points };
+    }
+  }
+  return { ...el, style };
 }
 
 function bump(next: DrawElement, prev: DrawElement): DrawElement {

@@ -6,6 +6,7 @@ import {
   computed,
   inject,
   signal,
+  effect,
   viewChild,
 } from '@angular/core';
 import { DrawElement, Point } from '../core/models';
@@ -27,6 +28,7 @@ import {
 } from './geometry';
 import { renderElement } from './render';
 import { randomSeed } from './rough';
+import { BUBBLE_PADDING, LINE_HEIGHT, fontFamily, fontWeight, wrapText } from './text';
 
 type Drag =
   | { kind: 'pan'; startX: number; startY: number; viewX: number; viewY: number }
@@ -73,6 +75,8 @@ const HANDLE_CURSORS: Record<Handle, string> = {
 export class CanvasComponent {
   protected readonly store = inject(EditorStore);
   private readonly svg = viewChild.required<ElementRef<SVGSVGElement>>('svg');
+  readonly content = viewChild.required<ElementRef<SVGGElement>>('content');
+  private readonly textEditor = viewChild<ElementRef<HTMLTextAreaElement>>('textEditor');
 
   readonly panKey = signal(false);
   private drag: Drag | null = null;
@@ -117,6 +121,40 @@ export class CanvasComponent {
     return spots;
   });
 
+  protected readonly editor = computed(() => {
+    const id = this.store.editingId();
+    const el = id ? this.store.elements().find((x) => x.id === id) : undefined;
+    if (!el) return null;
+    const v = this.store.view();
+    const z = v.zoom;
+    const { font, fontSize, stroke } = el.style;
+    const text = el.style.text ?? '';
+    const base = { family: fontFamily(font), weight: fontWeight(font), size: fontSize * z, color: stroke, text };
+    if (el.type === 'text') {
+      return {
+        ...base,
+        left: el.x * z + v.x,
+        top: el.y * z + v.y,
+        width: (el.width + fontSize) * z,
+        height: Math.max(el.height, fontSize * LINE_HEIGHT) * z,
+        align: 'left',
+        paddingTop: 0,
+      };
+    }
+    const pad = BUBBLE_PADDING * z;
+    const lines = wrapText(text, font, fontSize, Math.max(10, el.width - BUBBLE_PADDING * 2)).length;
+    const innerHeight = el.height * z - pad * 2;
+    return {
+      ...base,
+      left: el.x * z + v.x + pad,
+      top: el.y * z + v.y + pad,
+      width: el.width * z - pad * 2,
+      height: innerHeight,
+      align: 'center',
+      paddingTop: Math.max(0, (innerHeight - lines * fontSize * LINE_HEIGHT * z) / 2),
+    };
+  });
+
   protected readonly cursor = computed(() => {
     const d = this.dragging();
     if (d === 'pan') return 'grabbing';
@@ -128,6 +166,13 @@ export class CanvasComponent {
   });
 
   constructor() {
+    effect(() => {
+      const ta = this.textEditor()?.nativeElement;
+      if (ta && document.activeElement !== ta) {
+        ta.focus();
+        ta.setSelectionRange(ta.value.length, ta.value.length);
+      }
+    });
     const destroyRef = inject(DestroyRef);
     afterNextRender(() => {
       const el = this.svg().nativeElement;
@@ -154,6 +199,13 @@ export class CanvasComponent {
   }
 
   protected onPointerDown(e: PointerEvent): void {
+    if (this.store.editingId()) {
+      e.preventDefault();
+      this.store.stopEditing();
+      return;
+    }
+    // Drawing tools prevent the default focus change, so release focus from inputs like the title.
+    (document.activeElement as HTMLElement | null)?.blur?.();
     const tool = this.store.tool();
     if (e.button === 1 || (e.button === 0 && (this.panKey() || tool === 'hand'))) {
       e.preventDefault();
@@ -247,6 +299,26 @@ export class CanvasComponent {
         this.marquee.set(null);
         break;
     }
+  }
+
+  protected onDoubleClick(e: MouseEvent): void {
+    if (this.store.tool() !== 'select' || this.store.editingId()) return;
+    const p = this.toScene(e);
+    const hit = this.elementAt(p);
+    if (hit?.type === 'text' || hit?.type === 'bubble') this.store.startEditing(hit.id);
+    else if (!hit) this.createText(p);
+  }
+
+  protected onEditorKey(e: KeyboardEvent, ta: HTMLTextAreaElement): void {
+    if (e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) {
+      e.preventDefault();
+      ta.blur();
+    }
+  }
+
+  protected onEditorInput(e: Event): void {
+    const id = this.store.editingId();
+    if (id) this.store.setText(id, (e.target as HTMLTextAreaElement).value);
   }
 
   private selectDown(e: PointerEvent, p: Point): void {
@@ -418,15 +490,15 @@ export class CanvasComponent {
     }
     this.store.endGesture();
     this.store.tool.set('select');
+    if (el.type === 'bubble') this.store.startEditing(el.id);
   }
 
+  // Creation and the first edit share one gesture, so an abandoned empty text leaves no undo step.
   private createText(p: Point): void {
     const el = this.newElement('text', p);
     this.store.beginGesture();
     this.store.addElement({ ...el, y: p[1] - el.style.fontSize * 0.6 });
-    this.store.endGesture();
-    this.store.selectedIds.set(new Set([el.id]));
-    this.store.tool.set('select');
+    this.store.startEditing(el.id);
   }
 
   private replace(next: DrawElement): void {

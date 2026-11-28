@@ -1,7 +1,9 @@
-import { Component, OnDestroy, OnInit, inject, input, viewChild } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject, input, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { CanvasComponent } from '../../editor/canvas';
 import { EditorStore, SaveState } from '../../editor/editor.store';
+import { exportPng, exportSvg, fileName } from '../../editor/export';
+import { StylePanelComponent } from '../../editor/style-panel';
 import { loadFonts } from '../../editor/text';
 import { TOOLS, TOOL_BY_KEY } from '../../editor/tools';
 
@@ -14,7 +16,7 @@ const SAVE_LABELS: Record<SaveState, string> = {
 
 @Component({
   selector: 'app-editor',
-  imports: [RouterLink, CanvasComponent],
+  imports: [RouterLink, CanvasComponent, StylePanelComponent],
   providers: [EditorStore],
   templateUrl: './editor.html',
   styleUrl: './editor.scss',
@@ -31,6 +33,9 @@ export class EditorPage implements OnInit, OnDestroy {
   protected readonly canvas = viewChild.required(CanvasComponent);
   protected readonly tools = TOOLS;
   protected readonly saveLabels = SAVE_LABELS;
+  protected readonly exporting = signal(false);
+  protected readonly notice = signal('');
+  private noticeTimer: ReturnType<typeof setTimeout> | undefined;
 
   async ngOnInit(): Promise<void> {
     await loadFonts();
@@ -47,6 +52,33 @@ export class EditorPage implements OnInit, OnDestroy {
 
   protected resetZoom(): void {
     this.store.setZoom(1, { x: innerWidth / 2, y: innerHeight / 2 });
+  }
+
+  protected fit(): void {
+    this.store.zoomToFit(innerWidth, innerHeight);
+  }
+
+  protected async export(format: 'png' | 'svg'): Promise<void> {
+    if (this.exporting()) return;
+    this.store.stopEditing();
+    this.exporting.set(true);
+    try {
+      const content = this.canvas().content().nativeElement;
+      const name = fileName(this.store.title());
+      const run = format === 'png' ? exportPng : exportSvg;
+      const ok = await run(content, this.store.elements(), name);
+      if (!ok) this.flash('Nothing to export yet. Draw something!');
+    } catch {
+      this.flash('Export failed.');
+    } finally {
+      this.exporting.set(false);
+    }
+  }
+
+  private flash(message: string): void {
+    this.notice.set(message);
+    clearTimeout(this.noticeTimer);
+    this.noticeTimer = setTimeout(() => this.notice.set(''), 3000);
   }
 
   protected onTitleKey(e: KeyboardEvent, input: HTMLInputElement): void {
@@ -102,6 +134,11 @@ export class EditorPage implements OnInit, OnDestroy {
     } else if (mod && key === '[') {
       e.preventDefault();
       this.store.sendToBack();
+    } else if (e.shiftKey && e.code === 'Digit1') {
+      this.fit();
+    } else if (e.key === 'Enter' && this.store.selected().length === 1) {
+      e.preventDefault();
+      this.store.startEditing(this.store.selected()[0].id);
     } else if (e.key === 'Delete' || e.key === 'Backspace') {
       e.preventDefault();
       this.store.deleteSelected();

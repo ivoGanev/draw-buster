@@ -1,4 +1,5 @@
 <app-canvas />
+<app-style-panel />
 
 @if (store.loadError()) {
   <div class="load-error panel" role="alert">
@@ -37,6 +38,15 @@
   }
 </nav>
 
+<div class="actions">
+  <button class="btn small yellow" type="button" [disabled]="exporting()" (click)="export('png')">Export PNG</button>
+  <button class="btn small" type="button" [disabled]="exporting()" (click)="export('svg')">SVG</button>
+</div>
+
+@if (notice()) {
+  <div class="notice panel" role="status">{{ notice() }}</div>
+}
+
 <div class="bottombar">
   <div class="group panel">
     <button type="button" title="Zoom out (Ctrl -)" (click)="zoomBy(1 / 1.2)">−</button>
@@ -44,6 +54,7 @@
       {{ (store.view().zoom * 100).toFixed(0) }}%
     </button>
     <button type="button" title="Zoom in (Ctrl +)" (click)="zoomBy(1.2)">+</button>
+    <button type="button" class="fit" title="Zoom to fit (Shift 1)" (click)="fit()">Fit</button>
   </div>
   <div class="group panel">
     <button type="button" title="Undo (Ctrl Z)" [disabled]="!store.canUndo()" (click)="store.undo()">↶</button>

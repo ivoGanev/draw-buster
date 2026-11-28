@@ -1,0 +1,118 @@
+@if (visible()) {
+  <aside class="panel style-panel" aria-label="Style">
+    <section>
+      <h3>{{ showText() && !showLine() ? 'Text color' : 'Ink' }}</h3>
+      <div class="swatches">
+        @for (c of strokes; track c) {
+          <button
+            type="button"
+            class="swatch"
+            [style.background]="c"
+            [class.active]="active().stroke === c"
+            [attr.aria-label]="'Ink ' + c"
+            (click)="set({ stroke: c })"
+          ></button>
+        }
+      </div>
+    </section>
+
+    @if (showFill()) {
+      <section>
+        <h3>Fill</h3>
+        <div class="options">
+          @for (f of fillStyles; track f.id) {
+            <button type="button" [class.active]="active().fillStyle === f.id" (click)="set({ fillStyle: f.id })">
+              {{ f.label }}
+            </button>
+          }
+        </div>
+        @if (active().fillStyle !== 'none') {
+          <div class="swatches">
+            @for (c of fills; track c) {
+              <button
+                type="button"
+                class="swatch"
+                [style.background]="c"
+                [class.active]="active().fill === c"
+                [attr.aria-label]="'Fill ' + c"
+                (click)="set({ fill: c })"
+              ></button>
+            }
+          </div>
+        }
+      </section>
+    }
+
+    @if (showLine()) {
+      <section>
+        <h3>Stroke</h3>
+        <div class="options">
+          @for (w of widths; track w.value) {
+            <button type="button" [class.active]="active().strokeWidth === w.value" (click)="set({ strokeWidth: w.value })">
+              {{ w.label }}
+            </button>
+          }
+        </div>
+      </section>
+    }
+
+    @if (showRoughness()) {
+      <section>
+        <h3>Style</h3>
+        <div class="options">
+          @for (r of roughness; track r.value) {
+            <button type="button" [class.active]="active().roughness === r.value" (click)="set({ roughness: r.value })">
+              {{ r.label }}
+            </button>
+          }
+        </div>
+      </section>
+    }
+
+    @if (showText()) {
+      <section>
+        <h3>Font</h3>
+        <div class="options">
+          @for (f of fonts; track f.id) {
+            <button
+              type="button"
+              [class.active]="active().font === f.id"
+              [class.font-bangers]="f.id === 'bangers'"
+              [class.font-comic]="f.id === 'comic'"
+              (click)="set({ font: f.id })"
+            >
+              {{ f.label }}
+            </button>
+          }
+        </div>
+        <div class="options">
+          @for (s of sizes; track s.value) {
+            <button type="button" [class.active]="active().fontSize === s.value" (click)="set({ fontSize: s.value })">
+              {{ s.label }}
+            </button>
+          }
+        </div>
+      </section>
+    }
+
+    <section>
+      <button type="button" class="pop" [class.active]="active().shadow" (click)="set({ shadow: !active().shadow })">
+        POP! shadow
+      </button>
+    </section>
+
+    @if (hasSelection()) {
+      <section>
+        <h3>Arrange</h3>
+        <div class="options">
+          <button type="button" title="Send to back (Ctrl [)" (click)="store.sendToBack()">To back</button>
+          <button type="button" title="Bring to front (Ctrl ])" (click)="store.bringToFront()">To front</button>
+        </div>
+        <div class="options">
+          <button type="button" title="Duplicate (Ctrl D)" (click)="store.duplicateSelected()">Duplicate</button>
+          <button type="button" class="danger" title="Delete (Del)" (click)="store.deleteSelected()">Delete</button>
+        </div>
+      </section>
+    }
+  </aside>
+}

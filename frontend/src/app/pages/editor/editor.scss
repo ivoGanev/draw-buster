@@ -148,6 +148,11 @@
     min-width: 64px;
     font-size: 0.9rem;
   }
+
+  .fit {
+    font-size: 0.85rem;
+    padding: 0 0.5rem;
+  }
 }
 
 .load-error {
@@ -158,4 +163,21 @@
   padding: 1.5rem;
   text-align: center;
   z-index: 5;
+}
+
+.actions {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  gap: 0.5rem;
+}
+
+.notice {
+  position: absolute;
+  bottom: 60px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0.5rem 1rem;
+  box-shadow: var(--shadow-sm);
 }

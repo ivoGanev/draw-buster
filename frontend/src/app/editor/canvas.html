@@ -11,6 +11,7 @@
     (pointermove)="onPointerMove($event)"
     (pointerup)="onPointerUp($event)"
     (pointercancel)="onPointerUp($event)"
+    (dblclick)="onDoubleClick($event)"
   >
     <g [attr.transform]="transform()">
       <g #content class="content">
@@ -149,4 +150,27 @@
       </g>
     </g>
   </svg>
+
+  @if (editor(); as ed) {
+    <textarea
+      #textEditor
+      class="text-editor"
+      spellcheck="false"
+      aria-label="Edit text"
+      [value]="ed.text"
+      [style.left.px]="ed.left"
+      [style.top.px]="ed.top"
+      [style.width.px]="ed.width"
+      [style.height.px]="ed.height"
+      [style.padding-top.px]="ed.paddingTop"
+      [style.font-family]="ed.family"
+      [style.font-weight]="ed.weight"
+      [style.font-size.px]="ed.size"
+      [style.color]="ed.color"
+      [style.text-align]="ed.align"
+      (input)="onEditorInput($event)"
+      (keydown)="onEditorKey($event, textEditor)"
+      (blur)="store.stopEditing()"
+    ></textarea>
+  }
 </div>
