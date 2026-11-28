@@ -28,7 +28,7 @@ import {
 } from './geometry';
 import { renderElement } from './render';
 import { randomSeed } from './rough';
-import { BUBBLE_PADDING, LINE_HEIGHT, fontFamily, fontWeight, wrapText } from './text';
+import { BUBBLE_PADDING, CAPTION_GAP, LINE_HEIGHT, fontFamily, fontWeight, textBox, wrapText } from './text';
 
 type Drag =
   | { kind: 'pan'; startX: number; startY: number; viewX: number; viewY: number }
@@ -138,6 +138,19 @@ export class CanvasComponent {
         width: (el.width + fontSize) * z,
         height: Math.max(el.height, fontSize * LINE_HEIGHT) * z,
         align: 'left',
+        paddingTop: 0,
+      };
+    }
+    if (el.type === 'icon') {
+      const lines = Math.max(1, text.split('\n').length);
+      const width = Math.max(el.width, textBox(text, font, fontSize).width + fontSize, 120) * z;
+      return {
+        ...base,
+        left: (el.x + el.width / 2) * z + v.x - width / 2,
+        top: (el.y + el.height + CAPTION_GAP) * z + v.y,
+        width,
+        height: lines * fontSize * LINE_HEIGHT * z,
+        align: 'center',
         paddingTop: 0,
       };
     }
@@ -305,7 +318,7 @@ export class CanvasComponent {
     if (this.store.tool() !== 'select' || this.store.editingId()) return;
     const p = this.toScene(e);
     const hit = this.elementAt(p);
-    if (hit?.type === 'text' || hit?.type === 'bubble') this.store.startEditing(hit.id);
+    if (hit?.type === 'text' || hit?.type === 'bubble' || hit?.type === 'icon') this.store.startEditing(hit.id);
     else if (!hit) this.createText(p);
   }
 

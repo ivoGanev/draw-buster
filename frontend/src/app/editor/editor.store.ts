@@ -1,7 +1,8 @@
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ApiService } from '../core/api.service';
-import { DrawElement, ElementStyle, ElementType } from '../core/models';
+import { DrawElement, ElementStyle, ElementType, Point } from '../core/models';
 import { unionBounds } from './geometry';
+import { randomSeed } from './rough';
 import { BUBBLE_PADDING, LINE_HEIGHT, textBox, wrapText } from './text';
 
 export type Tool = 'select' | 'hand' | ElementType;
@@ -28,6 +29,8 @@ const SAVE_DEBOUNCE_MS = 300;
 const SAVE_RETRY_MS = 3000;
 const MAX_HISTORY = 200;
 const PASTE_OFFSET = 20;
+const ICON_SIZE = 90;
+const ICON_CAPTION_SIZE = 22;
 export const MIN_ZOOM = 0.1;
 export const MAX_ZOOM = 8;
 
@@ -149,7 +152,7 @@ export class EditorStore {
 
   startEditing(id: string): void {
     const el = this.byId(id);
-    if (!el || (el.type !== 'text' && el.type !== 'bubble')) return;
+    if (!el || (el.type !== 'text' && el.type !== 'bubble' && el.type !== 'icon')) return;
     this.stopEditing();
     this.beginGesture();
     this.tool.set('select');
@@ -167,6 +170,32 @@ export class EditorStore {
       this.selectedIds.set(new Set());
     }
     this.endGesture();
+  }
+
+  screenToScene(x: number, y: number): Point {
+    const v = this.view();
+    return [(x - v.x) / v.zoom, (y - v.y) / v.zoom];
+  }
+
+  addIcon(icon: string, center: Point): void {
+    const style = this.style();
+    const el: DrawElement = {
+      id: crypto.randomUUID(),
+      type: 'icon',
+      x: center[0] - ICON_SIZE / 2,
+      y: center[1] - ICON_SIZE / 2,
+      width: ICON_SIZE,
+      height: ICON_SIZE,
+      angle: 0,
+      zIndex: this.nextZ(),
+      points: [],
+      style: { ...style, fontSize: Math.min(style.fontSize, ICON_CAPTION_SIZE), icon, text: '' },
+      seed: randomSeed(),
+      version: 1,
+    };
+    this.beginGesture();
+    this.addElement(el);
+    this.startEditing(el.id);
   }
 
   setText(id: string, text: string): void {
@@ -381,7 +410,7 @@ export class EditorStore {
 }
 
 function withText(el: DrawElement, text: string): DrawElement {
-  if (el.type !== 'text' && el.type !== 'bubble') return el;
+  if (el.type !== 'text' && el.type !== 'bubble' && el.type !== 'icon') return el;
   const style = { ...el.style, text };
   if (el.type === 'text') {
     return { ...el, style, ...textBox(text, style.font, style.fontSize) };

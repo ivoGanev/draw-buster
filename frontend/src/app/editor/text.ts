@@ -4,6 +4,7 @@ export const LINE_HEIGHT = 1.25;
 /** Baseline offset for a line box; SVG text is positioned by baseline, not by top edge. */
 export const BASELINE = 0.95;
 export const BUBBLE_PADDING = 14;
+export const CAPTION_GAP = 8;
 
 let ctx: CanvasRenderingContext2D | null = null;
 

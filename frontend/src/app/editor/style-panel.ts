@@ -2,8 +2,8 @@ import { Component, computed, inject } from '@angular/core';
 import { ElementStyle, ElementType, FillStyle, FontKind } from '../core/models';
 import { EditorStore } from './editor.store';
 
-const CLOSED: ReadonlySet<ElementType> = new Set(['rectangle', 'ellipse', 'diamond', 'bubble']);
-const TEXTUAL: ReadonlySet<ElementType> = new Set(['text', 'bubble']);
+const CLOSED: ReadonlySet<ElementType> = new Set(['rectangle', 'ellipse', 'diamond', 'bubble', 'icon']);
+const TEXTUAL: ReadonlySet<ElementType> = new Set(['text', 'bubble', 'icon']);
 
 @Component({
   selector: 'app-style-panel',

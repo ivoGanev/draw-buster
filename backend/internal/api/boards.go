@@ -21,7 +21,7 @@ var (
 	uuidRe       = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 	elementTypes = map[string]bool{
 		"rectangle": true, "ellipse": true, "diamond": true, "arrow": true,
-		"line": true, "freehand": true, "text": true, "bubble": true,
+		"line": true, "freehand": true, "text": true, "bubble": true, "icon": true,
 	}
 )
 

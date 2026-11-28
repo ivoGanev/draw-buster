@@ -19,7 +19,8 @@ export type ElementType =
   | 'line'
   | 'freehand'
   | 'text'
-  | 'bubble';
+  | 'bubble'
+  | 'icon';
 
 export type FillStyle = 'none' | 'solid' | 'halftone' | 'hatch';
 export type FontKind = 'bangers' | 'comic';
@@ -34,6 +35,7 @@ export interface ElementStyle {
   font: FontKind;
   fontSize: number;
   text?: string;
+  icon?: string;
 }
 
 export type Point = [number, number];

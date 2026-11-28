@@ -1,4 +1,5 @@
 import { DrawElement, ElementType, Point } from '../core/models';
+import { CAPTION_GAP, textBox } from './text';
 
 export interface Box {
   x: number;
@@ -33,6 +34,13 @@ export function bounds(el: DrawElement): Box {
   return { x: el.x, y: el.y, width: el.width, height: el.height };
 }
 
+export function captionBox(el: DrawElement): Box | null {
+  const text = el.type === 'icon' ? el.style.text ?? '' : '';
+  if (!text.trim()) return null;
+  const size = textBox(text, el.style.font, el.style.fontSize);
+  return { x: el.x + (el.width - size.width) / 2, y: el.y + el.height + CAPTION_GAP, ...size };
+}
+
 export function unionBounds(els: readonly DrawElement[], withTails = false): Box | null {
   if (!els.length) return null;
   let minX = Infinity;
@@ -45,6 +53,12 @@ export function unionBounds(els: readonly DrawElement[], withTails = false): Box
     minY = Math.min(minY, b.y);
     maxX = Math.max(maxX, b.x + b.width);
     maxY = Math.max(maxY, b.y + b.height);
+    const caption = withTails ? captionBox(el) : null;
+    if (caption) {
+      minX = Math.min(minX, caption.x);
+      maxX = Math.max(maxX, caption.x + caption.width);
+      maxY = Math.max(maxY, caption.y + caption.height);
+    }
     if (withTails && el.type === 'bubble' && el.points[0]) {
       minX = Math.min(minX, el.x + el.points[0][0]);
       minY = Math.min(minY, el.y + el.points[0][1]);
@@ -93,6 +107,10 @@ export function hitTest(el: DrawElement, p: Point, tolerance: number): boolean {
     return false;
   }
   const { x, y, width: w, height: h } = el;
+  const caption = captionBox(el);
+  if (caption && p[0] >= caption.x - tol && p[0] <= caption.x + caption.width + tol && p[1] >= caption.y - tol && p[1] <= caption.y + caption.height + tol) {
+    return true;
+  }
   if (el.type === 'bubble' && el.points[0]) {
     const tip: Point = [x + el.points[0][0], y + el.points[0][1]];
     if (distToSegment(p, [x + w / 2, y + h / 2], tip) <= tol + 6) return true;
