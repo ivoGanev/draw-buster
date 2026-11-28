@@ -236,9 +236,8 @@ export function defaultTail(width: number, height: number): Point {
   return [width * 0.3, height + Math.max(30, height * 0.35)];
 }
 
-/** Outline of a rounded speech bubble with its tail spliced into the edge nearest the tip, in local coordinates. */
+/** Outline of a square-cornered speech bubble with its tail spliced into the edge nearest the tip, in local coordinates. */
 export function bubbleOutline(w: number, h: number, tip: Point | undefined): Point[] {
-  const r = Math.max(2, Math.min(26, w / 3, h / 3));
   type Side = 'top' | 'right' | 'bottom' | 'left' | null;
   let side: Side = null;
   if (tip) {
@@ -248,33 +247,19 @@ export function bubbleOutline(w: number, h: number, tip: Point | undefined): Poi
     else if (tip[0] > w) side = 'right';
   }
   const edgeLen = side === 'top' || side === 'bottom' ? w : h;
-  const base = Math.max(6, Math.min(30, (edgeLen - 2 * r) * 0.45));
+  // Keeps the tail's base off the corners so the box edge stays visible beside it.
+  const margin = Math.min(12, edgeLen / 4);
+  const base = Math.max(6, Math.min(30, (edgeLen - 2 * margin) * 0.45));
   const along = side === 'top' || side === 'bottom' ? tip?.[0] ?? 0 : tip?.[1] ?? 0;
-  const c = Math.max(r + base / 2, Math.min(edgeLen - r - base / 2, along));
+  const c = Math.max(margin + base / 2, Math.min(edgeLen - margin - base / 2, along));
 
-  const pts: Point[] = [];
-  const arc = (cx: number, cy: number, from: number) => {
-    for (let i = 1; i < 4; i++) {
-      const t = from + (Math.PI / 2) * (i / 4);
-      pts.push([cx + Math.cos(t) * r, cy + Math.sin(t) * r]);
-    }
-  };
-
-  pts.push([r, 0]);
+  const pts: Point[] = [[0, 0]];
   if (side === 'top' && tip) pts.push([c - base / 2, 0], tip, [c + base / 2, 0]);
-  pts.push([w - r, 0]);
-  arc(w - r, r, -Math.PI / 2);
-  pts.push([w, r]);
+  pts.push([w, 0]);
   if (side === 'right' && tip) pts.push([w, c - base / 2], tip, [w, c + base / 2]);
-  pts.push([w, h - r]);
-  arc(w - r, h - r, 0);
-  pts.push([w - r, h]);
+  pts.push([w, h]);
   if (side === 'bottom' && tip) pts.push([c + base / 2, h], tip, [c - base / 2, h]);
-  pts.push([r, h]);
-  arc(r, h - r, Math.PI / 2);
-  pts.push([0, h - r]);
+  pts.push([0, h]);
   if (side === 'left' && tip) pts.push([0, c + base / 2], tip, [0, c - base / 2]);
-  pts.push([0, r]);
-  arc(r, r, Math.PI);
   return pts;
 }

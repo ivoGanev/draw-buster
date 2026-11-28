@@ -97,7 +97,7 @@ function build(el: DrawElement): RenderSpec {
     }
     case 'bubble': {
       const pts = bubbleOutline(w, h, el.points[0]);
-      for (let i = 0; i < passes; i++) strokes.push(roughPolyline(pts, true, rand, style.roughness * 0.7));
+      for (let i = 0; i < passes; i++) strokes.push(roughPolyline(pts, true, rand, style.roughness));
       fill = polygonPath(pts);
       text = bubbleText(el);
       break;
