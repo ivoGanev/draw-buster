@@ -251,15 +251,22 @@ export function bubbleOutline(w: number, h: number, tip: Point | undefined): Poi
   const margin = Math.min(12, edgeLen / 4);
   const base = Math.max(6, Math.min(30, (edgeLen - 2 * margin) * 0.45));
   const along = side === 'top' || side === 'bottom' ? tip?.[0] ?? 0 : tip?.[1] ?? 0;
-  const c = Math.max(margin + base / 2, Math.min(edgeLen - margin - base / 2, along));
+  // One side of the tail runs straight out at the tip; the other slants back toward the bubble's middle.
+  const towardEnd = along < edgeLen / 2;
+  const straight = towardEnd
+    ? Math.max(margin, Math.min(edgeLen - margin - base, along))
+    : Math.max(margin + base, Math.min(edgeLen - margin, along));
+  const slanted = towardEnd ? straight + base : straight - base;
+  const lo = Math.min(straight, slanted);
+  const hi = Math.max(straight, slanted);
 
   const pts: Point[] = [[0, 0]];
-  if (side === 'top' && tip) pts.push([c - base / 2, 0], tip, [c + base / 2, 0]);
+  if (side === 'top' && tip) pts.push([lo, 0], tip, [hi, 0]);
   pts.push([w, 0]);
-  if (side === 'right' && tip) pts.push([w, c - base / 2], tip, [w, c + base / 2]);
+  if (side === 'right' && tip) pts.push([w, lo], tip, [w, hi]);
   pts.push([w, h]);
-  if (side === 'bottom' && tip) pts.push([c + base / 2, h], tip, [c - base / 2, h]);
+  if (side === 'bottom' && tip) pts.push([hi, h], tip, [lo, h]);
   pts.push([0, h]);
-  if (side === 'left' && tip) pts.push([0, c + base / 2], tip, [0, c - base / 2]);
+  if (side === 'left' && tip) pts.push([0, hi], tip, [0, lo]);
   return pts;
 }
