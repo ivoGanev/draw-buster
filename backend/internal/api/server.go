@@ -40,5 +40,9 @@ func NewRouter(cfg config.Config, st *store.Store) http.Handler {
 			r.Put("/boards/{boardID}/elements", s.applyChanges)
 		})
 	})
+
+	if cfg.StaticDir != "" {
+		r.Handle("/*", spaHandler(cfg.StaticDir))
+	}
 	return r
 }
