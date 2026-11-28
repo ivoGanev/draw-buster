@@ -1,0 +1,57 @@
+<header class="topbar">
+  <h1 class="logo">Draw Buster!</h1>
+  <div class="who">
+    <span class="email">{{ auth.user()?.email }}</span>
+    <button class="btn small" type="button" (click)="auth.logout()">Log out</button>
+  </div>
+</header>
+
+<main class="content">
+  <div class="heading">
+    <h2>Your boards</h2>
+    <button class="btn primary" type="button" (click)="create()" [disabled]="creating()">+ New board</button>
+  </div>
+
+  @if (error()) {
+    <p class="error-text" role="alert">{{ error() }}</p>
+  }
+
+  @if (loading()) {
+    <p class="muted">Loading…</p>
+  } @else if (boards().length === 0) {
+    <div class="empty panel">
+      <div class="bubble">Nothing here yet! Start your first board.</div>
+      <button class="btn yellow" type="button" (click)="create()" [disabled]="creating()">Start drawing</button>
+    </div>
+  } @else {
+    <ul class="grid">
+      @for (board of boards(); track board.id; let i = $index) {
+        <li class="card" [style.--tilt.deg]="tilt(i)" [style.--accent]="accent(i)">
+          <a class="card-link" [routerLink]="['/boards', board.id]" [attr.aria-label]="'Open ' + board.title">
+            <div class="art halftone-bg" aria-hidden="true"></div>
+          </a>
+          <div class="caption">
+            @if (renamingId() === board.id) {
+              <input
+                #titleInput
+                class="title-input"
+                maxlength="120"
+                [value]="board.title"
+                (keydown.enter)="titleInput.blur()"
+                (keydown.escape)="renamingId.set(null)"
+                (blur)="finishRename(board, titleInput)"
+              />
+            } @else {
+              <a class="title" [routerLink]="['/boards', board.id]">{{ board.title }}</a>
+            }
+            <span class="date">Edited {{ board.updatedAt | date: 'MMM d, y, HH:mm' }}</span>
+            <div class="actions">
+              <button class="btn small" type="button" (click)="startRename(board, $event)">Rename</button>
+              <button class="btn small" type="button" (click)="remove(board, $event)">Delete</button>
+            </div>
+          </div>
+        </li>
+      }
+    </ul>
+  }
+</main>
