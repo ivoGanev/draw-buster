@@ -49,11 +49,11 @@ export class EditorPage implements OnInit, OnDestroy {
   }
 
   protected zoomBy(factor: number): void {
-    this.store.setZoom(this.store.view().zoom * factor, { x: innerWidth / 2, y: innerHeight / 2 });
+    this.store.zoomBy(factor, { x: innerWidth / 2, y: innerHeight / 2 });
   }
 
   protected resetZoom(): void {
-    this.store.setZoom(1, { x: innerWidth / 2, y: innerHeight / 2 });
+    this.store.zoomTo(1, { x: innerWidth / 2, y: innerHeight / 2 });
   }
 
   protected fit(): void {

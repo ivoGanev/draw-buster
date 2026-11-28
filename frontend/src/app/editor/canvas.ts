@@ -56,6 +56,13 @@ const MIN_CREATE_SIZE = 4;
 const HIT_PX = 6;
 const HANDLE_PX = 9;
 const STRAIGHTEN_PX = 6;
+const GRID = 24;
+const GRID_MIN_PX = 12;
+const GRID_MAX_PX = 48;
+const LINE_PX = 16;
+const WHEEL_ZOOM_STEP = 1.1;
+const PINCH_SPEED = 0.01;
+const MAX_PINCH_DELTA = 50;
 const CLICK_SIZE: Partial<Record<DrawElement['type'], [number, number]>> = {
   rectangle: [160, 100],
   ellipse: [140, 100],
@@ -94,6 +101,11 @@ export class CanvasComponent {
     return id ? (this.store.elements().find((el) => el.id === id) ?? null) : null;
   });
   private readonly hoverCursor = signal('default');
+  private wheelZoom = 0;
+  private wheelPanX = 0;
+  private wheelPanY = 0;
+  private wheelAnchor = { x: 0, y: 0 };
+  private wheelFrame = 0;
 
   protected readonly specs = computed(() => this.store.elements().map(renderElement));
   protected readonly patterns = computed(() => this.specs().flatMap((s) => (s.pattern ? [s.pattern] : [])));
@@ -101,7 +113,12 @@ export class CanvasComponent {
     const v = this.store.view();
     return `translate(${v.x} ${v.y}) scale(${v.zoom})`;
   });
-  protected readonly gridSize = computed(() => `${24 * this.store.view().zoom}px`);
+  protected readonly gridSize = computed(() => {
+    let spacing = GRID * this.store.view().zoom;
+    while (spacing < GRID_MIN_PX) spacing *= 2;
+    while (spacing > GRID_MAX_PX) spacing /= 2;
+    return `${spacing}px`;
+  });
   protected readonly gridPosition = computed(() => {
     const v = this.store.view();
     return `${v.x}px ${v.y}px`;
@@ -215,7 +232,11 @@ export class CanvasComponent {
       const onWheel = (e: WheelEvent) => this.onWheel(e);
       // Registered manually: preventing browser zoom on ctrl+wheel needs a non-passive listener.
       el.addEventListener('wheel', onWheel, { passive: false });
-      destroyRef.onDestroy(() => el.removeEventListener('wheel', onWheel));
+      destroyRef.onDestroy(() => {
+        el.removeEventListener('wheel', onWheel);
+        cancelAnimationFrame(this.wheelFrame);
+        this.store.stopZoomAnimation();
+      });
     });
   }
 
@@ -245,6 +266,7 @@ export class CanvasComponent {
     const tool = this.store.tool();
     if (e.button === 1 || (e.button === 0 && (this.panKey() || tool === 'hand'))) {
       e.preventDefault();
+      this.store.stopZoomAnimation();
       this.startDrag(e, { kind: 'pan', startX: e.clientX, startY: e.clientY, viewX: this.store.view().x, viewY: this.store.view().y });
       return;
     }
@@ -533,13 +555,38 @@ export class CanvasComponent {
   private onWheel(e: WheelEvent): void {
     e.preventDefault();
     const rect = this.svg().nativeElement.getBoundingClientRect();
+    const unit = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? LINE_PX : e.deltaMode === WheelEvent.DOM_DELTA_PAGE ? rect.height : 1;
+    const dx = e.deltaX * unit;
+    const dy = e.deltaY * unit;
+    const anchor = { x: e.clientX - rect.left, y: e.clientY - rect.top };
     if (e.ctrlKey || e.metaKey) {
-      const factor = Math.exp(-e.deltaY * 0.01);
-      this.store.setZoom(this.store.view().zoom * factor, { x: e.clientX - rect.left, y: e.clientY - rect.top });
+      if (isWheelNotch(e)) {
+        this.store.zoomBy(dy < 0 ? WHEEL_ZOOM_STEP : 1 / WHEEL_ZOOM_STEP, anchor);
+        return;
+      }
+      this.wheelZoom += dy;
+      this.wheelAnchor = anchor;
+    } else if (e.shiftKey && !dx) {
+      this.wheelPanX += dy;
     } else {
-      const dx = e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX;
-      const dy = e.shiftKey && !e.deltaX ? 0 : e.deltaY;
-      this.store.view.update((v) => ({ ...v, x: v.x - dx, y: v.y - dy }));
+      this.wheelPanX += dx;
+      this.wheelPanY += dy;
+    }
+    this.wheelFrame ||= requestAnimationFrame(() => this.flushWheel());
+  }
+
+  // Wheel and pinch events can outpace the display, so they are folded into one view update per frame.
+  private flushWheel(): void {
+    this.wheelFrame = 0;
+    if (this.wheelZoom) {
+      const delta = Math.max(-MAX_PINCH_DELTA, Math.min(MAX_PINCH_DELTA, this.wheelZoom));
+      this.store.setZoom(this.store.view().zoom * Math.exp(-delta * PINCH_SPEED), this.wheelAnchor);
+      this.wheelZoom = 0;
+    }
+    if (this.wheelPanX || this.wheelPanY) {
+      this.store.panBy(-this.wheelPanX, -this.wheelPanY);
+      this.wheelPanX = 0;
+      this.wheelPanY = 0;
     }
   }
 
@@ -631,6 +678,11 @@ export class CanvasComponent {
     const byId = new Map(next.map((el) => [el.id, el]));
     this.store.setElements(this.store.elements().map((el) => byId.get(el.id) ?? el));
   }
+}
+
+// Trackpad pinches send small fractional deltas; mouse wheels send whole notches or line units.
+function isWheelNotch(e: WheelEvent): boolean {
+  return e.deltaMode !== WheelEvent.DOM_DELTA_PIXEL || (Number.isInteger(e.deltaY) && Math.abs(e.deltaY) >= 50);
 }
 
 function handlePos(box: Box, handle: Handle): { x: number; y: number } {

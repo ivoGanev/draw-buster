@@ -34,6 +34,19 @@ const ICON_SIZE = 90;
 const ICON_CAPTION_SIZE = 22;
 export const MIN_ZOOM = 0.1;
 export const MAX_ZOOM = 8;
+const ZOOM_ANIMATION_MS = 120;
+const ZOOM_SNAP = 0.04;
+
+interface ZoomAnimation {
+  from: View;
+  to: View;
+  anchor: { x: number; y: number } | null;
+  start: number;
+  frame: number;
+}
+
+const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z));
+const easeOut = (t: number) => 1 - (1 - t) ** 3;
 
 function sameElements(a: readonly DrawElement[], b: readonly DrawElement[]): boolean {
   return a.length === b.length && a.every((el, i) => el === b[i]);
@@ -67,6 +80,7 @@ export class EditorStore {
   readonly canRedo = signal(false);
   private gestureStart: readonly DrawElement[] | null = null;
   private clipboard: readonly DrawElement[] = [];
+  private zoomAnimation: ZoomAnimation | null = null;
 
   private saved = new Map<string, string>();
   private readonly serialized = new WeakMap<DrawElement, string>();
@@ -215,19 +229,21 @@ export class EditorStore {
   zoomToFit(viewportWidth: number, viewportHeight: number): void {
     const box = unionBounds(this.elements(), true);
     if (!box) {
-      this.view.set({ x: 0, y: 0, zoom: 1 });
+      this.animateTo({ x: 0, y: 0, zoom: 1 }, null);
       return;
     }
     const pad = 80;
-    const zoom = Math.min(
-      MAX_ZOOM,
-      Math.max(MIN_ZOOM, Math.min((viewportWidth - pad * 2) / (box.width || 1), (viewportHeight - pad * 2) / (box.height || 1), 2)),
+    const zoom = clampZoom(
+      Math.min((viewportWidth - pad * 2) / (box.width || 1), (viewportHeight - pad * 2) / (box.height || 1), 2),
     );
-    this.view.set({
-      zoom,
-      x: viewportWidth / 2 - (box.x + box.width / 2) * zoom,
-      y: viewportHeight / 2 - (box.y + box.height / 2) * zoom,
-    });
+    this.animateTo(
+      {
+        zoom,
+        x: viewportWidth / 2 - (box.x + box.width / 2) * zoom,
+        y: viewportHeight / 2 - (box.y + box.height / 2) * zoom,
+      },
+      null,
+    );
   }
 
   selectAll(): void {
@@ -290,16 +306,47 @@ export class EditorStore {
     this.restore(next);
   }
 
-  setZoom(zoom: number, anchor?: { x: number; y: number }): void {
-    const v = this.view();
-    const z = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
-    const ax = anchor?.x ?? 0;
-    const ay = anchor?.y ?? 0;
-    this.view.set({
-      zoom: z,
-      x: ax - ((ax - v.x) * z) / v.zoom,
-      y: ay - ((ay - v.y) * z) / v.zoom,
-    });
+  /** Immediate zoom, for pinch gestures that should track the fingers without lag. */
+  setZoom(zoom: number, anchor: { x: number; y: number }): void {
+    this.stopZoomAnimation();
+    this.view.set(zoomedView(this.view(), clampZoom(zoom), anchor));
+  }
+
+  /** Animated zoom step; consecutive steps build on the pending target rather than the current frame. */
+  zoomBy(factor: number, anchor: { x: number; y: number }): void {
+    const base = this.zoomAnimation?.to ?? this.view();
+    let zoom = clampZoom(base.zoom * factor);
+    if (base.zoom !== 1 && Math.abs(zoom - 1) < ZOOM_SNAP) zoom = 1;
+    this.animateTo(zoomedView(base, zoom, anchor), anchor);
+  }
+
+  zoomTo(zoom: number, anchor: { x: number; y: number }): void {
+    const base = this.zoomAnimation?.to ?? this.view();
+    this.animateTo(zoomedView(base, clampZoom(zoom), anchor), anchor);
+  }
+
+  panBy(dx: number, dy: number): void {
+    this.stopZoomAnimation();
+    this.view.update((v) => ({ ...v, x: v.x + dx, y: v.y + dy }));
+  }
+
+  stopZoomAnimation(): void {
+    if (this.zoomAnimation) cancelAnimationFrame(this.zoomAnimation.frame);
+    this.zoomAnimation = null;
+  }
+
+  private animateTo(to: View, anchor: { x: number; y: number } | null): void {
+    this.stopZoomAnimation();
+    const anim: ZoomAnimation = { from: this.view(), to, anchor, start: performance.now(), frame: 0 };
+    this.zoomAnimation = anim;
+    const step = (now: number) => {
+      if (this.zoomAnimation !== anim) return;
+      const t = Math.min(1, (now - anim.start) / ZOOM_ANIMATION_MS);
+      this.view.set(interpolateView(anim, easeOut(t)));
+      if (t < 1) anim.frame = requestAnimationFrame(step);
+      else this.zoomAnimation = null;
+    };
+    anim.frame = requestAnimationFrame(step);
   }
 
   flush(): void {
@@ -409,6 +456,28 @@ export class EditorStore {
       },
     });
   }
+}
+
+function zoomedView(v: View, zoom: number, anchor: { x: number; y: number }): View {
+  return {
+    zoom,
+    x: anchor.x - ((anchor.x - v.x) * zoom) / v.zoom,
+    y: anchor.y - ((anchor.y - v.y) * zoom) / v.zoom,
+  };
+}
+
+// Zoom interpolates geometrically so each frame scales by the same ratio. With an anchor, the scene
+// point under it stays put; any offset left from an interrupted animation fades out as it goes.
+function interpolateView({ from, to, anchor }: ZoomAnimation, t: number): View {
+  const zoom = from.zoom * (to.zoom / from.zoom) ** t;
+  if (!anchor) {
+    return { zoom, x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t };
+  }
+  const sx = (anchor.x - to.x) / to.zoom;
+  const sy = (anchor.y - to.y) / to.zoom;
+  const driftX = from.x - (anchor.x - sx * from.zoom);
+  const driftY = from.y - (anchor.y - sy * from.zoom);
+  return { zoom, x: anchor.x - sx * zoom + driftX * (1 - t), y: anchor.y - sy * zoom + driftY * (1 - t) };
 }
 
 function withText(el: DrawElement, text: string): DrawElement {
