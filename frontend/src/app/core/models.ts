@@ -40,6 +40,15 @@ export interface ElementStyle {
 
 export type Point = [number, number];
 
+export interface Binding {
+  elementId: string;
+}
+
+export interface Bindings {
+  start?: Binding;
+  end?: Binding;
+}
+
 export interface DrawElement {
   id: string;
   type: ElementType;
@@ -52,6 +61,8 @@ export interface DrawElement {
   /** Relative to (x, y). Used by line, arrow and freehand; bubble keeps its tail tip here. */
   points: Point[];
   style: ElementStyle;
+  /** Arrow ends attached to other elements; the end follows the element when it moves. */
+  bindings?: Bindings;
   seed: number;
   version: number;
 }

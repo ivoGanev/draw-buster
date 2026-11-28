@@ -167,6 +167,11 @@ func normalizeElement(e *store.Element) string {
 	} else if !bytes.HasPrefix(bytes.TrimSpace(e.Style), []byte("{")) {
 		return "style must be an object"
 	}
+	if len(e.Bindings) == 0 || string(e.Bindings) == "null" {
+		e.Bindings = []byte("{}")
+	} else if !bytes.HasPrefix(bytes.TrimSpace(e.Bindings), []byte("{")) {
+		return "bindings must be an object"
+	}
 	return ""
 }
 

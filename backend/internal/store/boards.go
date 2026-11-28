@@ -17,18 +17,19 @@ type Board struct {
 }
 
 type Element struct {
-	ID      string          `json:"id"`
-	Type    string          `json:"type"`
-	X       float64         `json:"x"`
-	Y       float64         `json:"y"`
-	Width   float64         `json:"width"`
-	Height  float64         `json:"height"`
-	Angle   float64         `json:"angle"`
-	ZIndex  int             `json:"zIndex"`
-	Points  json.RawMessage `json:"points"`
-	Style   json.RawMessage `json:"style"`
-	Seed    int32           `json:"seed"`
-	Version int             `json:"version"`
+	ID       string          `json:"id"`
+	Type     string          `json:"type"`
+	X        float64         `json:"x"`
+	Y        float64         `json:"y"`
+	Width    float64         `json:"width"`
+	Height   float64         `json:"height"`
+	Angle    float64         `json:"angle"`
+	ZIndex   int             `json:"zIndex"`
+	Points   json.RawMessage `json:"points"`
+	Style    json.RawMessage `json:"style"`
+	Bindings json.RawMessage `json:"bindings"`
+	Seed     int32           `json:"seed"`
+	Version  int             `json:"version"`
 }
 
 func (s *Store) ListBoards(ctx context.Context, ownerID string) ([]Board, error) {
@@ -89,7 +90,7 @@ func (s *Store) DeleteBoard(ctx context.Context, ownerID, id string) error {
 
 func (s *Store) ListElements(ctx context.Context, boardID string) ([]Element, error) {
 	rows, err := s.pool.Query(ctx,
-		`SELECT id, type, x, y, width, height, angle, z_index, points, style, seed, version
+		`SELECT id, type, x, y, width, height, angle, z_index, points, style, bindings, seed, version
 		 FROM elements WHERE board_id = $1 ORDER BY z_index, id`, boardID)
 	if err != nil {
 		return nil, err
@@ -97,7 +98,7 @@ func (s *Store) ListElements(ctx context.Context, boardID string) ([]Element, er
 	els, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Element, error) {
 		var e Element
 		err := row.Scan(&e.ID, &e.Type, &e.X, &e.Y, &e.Width, &e.Height, &e.Angle, &e.ZIndex,
-			&e.Points, &e.Style, &e.Seed, &e.Version)
+			&e.Points, &e.Style, &e.Bindings, &e.Seed, &e.Version)
 		return e, err
 	})
 	if els == nil {
@@ -120,16 +121,16 @@ func (s *Store) ApplyChanges(ctx context.Context, ownerID, boardID string, upser
 		batch := &pgx.Batch{}
 		for _, e := range upserts {
 			batch.Queue(
-				`INSERT INTO elements (id, board_id, type, x, y, width, height, angle, z_index, points, style, seed, version, updated_at)
-				 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, now())
+				`INSERT INTO elements (id, board_id, type, x, y, width, height, angle, z_index, points, style, bindings, seed, version, updated_at)
+				 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, now())
 				 ON CONFLICT (id) DO UPDATE SET
 				   type = EXCLUDED.type, x = EXCLUDED.x, y = EXCLUDED.y, width = EXCLUDED.width,
 				   height = EXCLUDED.height, angle = EXCLUDED.angle, z_index = EXCLUDED.z_index,
-				   points = EXCLUDED.points, style = EXCLUDED.style, seed = EXCLUDED.seed,
+				   points = EXCLUDED.points, style = EXCLUDED.style, bindings = EXCLUDED.bindings, seed = EXCLUDED.seed,
 				   version = EXCLUDED.version, updated_at = now()
 				 WHERE elements.board_id = EXCLUDED.board_id`,
 				e.ID, boardID, e.Type, e.X, e.Y, e.Width, e.Height, e.Angle, e.ZIndex,
-				e.Points, e.Style, e.Seed, e.Version)
+				e.Points, e.Style, e.Bindings, e.Seed, e.Version)
 		}
 		if len(deletes) > 0 {
 			batch.Queue(`DELETE FROM elements WHERE board_id = $1 AND id = ANY($2::uuid[])`, boardID, deletes)
