@@ -1,10 +1,8 @@
-import { Bindings, DrawElement, ElementType, Point } from '../core/models';
+import { Binding, Bindings, DrawElement, ElementType, Point } from '../core/models';
 import { hitTest } from './geometry';
 
 export const BINDABLE: ReadonlySet<ElementType> = new Set(['rectangle', 'ellipse', 'diamond', 'icon', 'bubble']);
 export const SNAP_PX = 12;
-// Keeps the arrowhead off the target's ink.
-const GAP = 6;
 const EPSILON = 0.01;
 
 export type End = 'start' | 'end';
@@ -23,38 +21,22 @@ export function findBindTarget(
   return undefined;
 }
 
-export function center(el: DrawElement): Point {
-  return [el.x + el.width / 2, el.y + el.height / 2];
+// Anchors are fractions of the target's box, so the attached spot stretches with resizes.
+function anchorFor(target: DrawElement, p: Point): Point {
+  return [
+    target.width ? (p[0] - target.x) / target.width : 0.5,
+    target.height ? (p[1] - target.y) / target.height : 0.5,
+  ];
 }
 
-/** Where a ray from the element's center toward `from` leaves its outline, pushed out by a small gap. */
-export function edgePoint(el: DrawElement, from: Point): Point {
-  const [cx, cy] = center(el);
-  let dx = from[0] - cx;
-  let dy = from[1] - cy;
-  if (Math.hypot(dx, dy) < EPSILON) {
-    dx = 0;
-    dy = -1;
-  }
-  const hw = Math.max(el.width / 2, EPSILON);
-  const hh = Math.max(el.height / 2, EPSILON);
-  let t: number;
-  if (el.type === 'ellipse') {
-    t = 1 / Math.hypot(dx / hw, dy / hh);
-  } else if (el.type === 'diamond') {
-    t = 1 / (Math.abs(dx) / hw + Math.abs(dy) / hh);
-  } else {
-    t = Math.min(dx ? hw / Math.abs(dx) : Infinity, dy ? hh / Math.abs(dy) : Infinity);
-  }
-  const len = Math.hypot(dx, dy);
-  return [cx + dx * t + (dx / len) * GAP, cy + dy * t + (dy / len) * GAP];
+function anchorPoint(target: DrawElement, anchor: Point): Point {
+  return [target.x + anchor[0] * target.width, target.y + anchor[1] * target.height];
 }
 
-export function withBinding(el: DrawElement, end: End, target: DrawElement | undefined): DrawElement {
-  const current = el.bindings?.[end]?.elementId;
-  if (current === target?.id) return el;
+export function withBinding(el: DrawElement, end: End, target: DrawElement | undefined, at: Point): DrawElement {
+  if (!target && !el.bindings?.[end]) return el;
   const bindings: Bindings = { ...el.bindings };
-  if (target) bindings[end] = { elementId: target.id };
+  if (target) bindings[end] = { elementId: target.id, anchor: anchorFor(target, at) };
   else delete bindings[end];
   return { ...el, bindings };
 }
@@ -78,12 +60,12 @@ export function remapBindings(el: DrawElement, ids: ReadonlyMap<string, string>)
   const bindings: Bindings = {};
   const start = b.start && ids.get(b.start.elementId);
   const end = b.end && ids.get(b.end.elementId);
-  if (start) bindings.start = { elementId: start };
-  if (end) bindings.end = { elementId: end };
+  if (b.start && start) bindings.start = { ...b.start, elementId: start };
+  if (b.end && end) bindings.end = { ...b.end, elementId: end };
   return { ...el, bindings };
 }
 
-/** Re-aims bound arrow ends at their targets; returns the same array when nothing moved. */
+/** Moves bound arrow ends to their anchors; returns the same array when nothing moved. */
 export function resolveBindings(els: readonly DrawElement[]): readonly DrawElement[] {
   if (!els.some(isBound)) return els;
   const byId = new Map(els.map((el) => [el.id, el]));
@@ -102,23 +84,42 @@ function isBound(el: DrawElement): boolean {
 }
 
 function resolveArrow(el: DrawElement, byId: ReadonlyMap<string, DrawElement>): DrawElement {
-  const startTarget = el.bindings?.start && byId.get(el.bindings.start.elementId);
-  const endTarget = el.bindings?.end && byId.get(el.bindings.end.elementId);
-  let next = el;
-  if (el.bindings?.start && !startTarget) next = withBinding(next, 'start', undefined);
-  if (el.bindings?.end && !endTarget) next = withBinding(next, 'end', undefined);
-  if (!startTarget && !endTarget) return next;
-
   const absStart: Point = [el.x + el.points[0][0], el.y + el.points[0][1]];
   const absEnd: Point = [el.x + el.points[1][0], el.y + el.points[1][1]];
-  const start = startTarget ? edgePoint(startTarget, endTarget ? center(endTarget) : absEnd) : absStart;
-  const end = endTarget ? edgePoint(endTarget, startTarget ? center(startTarget) : absStart) : absEnd;
+  const bindings: Bindings = { ...el.bindings };
+  let bindingsChanged = false;
 
-  const same =
-    Math.abs(start[0] - absStart[0]) < EPSILON &&
-    Math.abs(start[1] - absStart[1]) < EPSILON &&
-    Math.abs(end[0] - absEnd[0]) < EPSILON &&
-    Math.abs(end[1] - absEnd[1]) < EPSILON;
-  if (same) return next;
-  return { ...next, x: start[0], y: start[1], points: [[0, 0], [end[0] - start[0], end[1] - start[1]]] };
+  const place = (end: End, current: Point): Point => {
+    const binding = bindings[end];
+    if (!binding) return current;
+    const target = byId.get(binding.elementId);
+    if (!target) {
+      delete bindings[end];
+      bindingsChanged = true;
+      return current;
+    }
+    if (!binding.anchor) {
+      // Bindings saved without an anchor start following from where the end already is.
+      bindings[end] = { ...binding, anchor: anchorFor(target, current) } satisfies Binding;
+      bindingsChanged = true;
+      return current;
+    }
+    return anchorPoint(target, binding.anchor);
+  };
+
+  const start = place('start', absStart);
+  const end = place('end', absEnd);
+  const moved =
+    Math.abs(start[0] - absStart[0]) >= EPSILON ||
+    Math.abs(start[1] - absStart[1]) >= EPSILON ||
+    Math.abs(end[0] - absEnd[0]) >= EPSILON ||
+    Math.abs(end[1] - absEnd[1]) >= EPSILON;
+  if (!moved && !bindingsChanged) return el;
+  const next: DrawElement = bindingsChanged ? { ...el, bindings } : { ...el };
+  if (moved) {
+    next.x = start[0];
+    next.y = start[1];
+    next.points = [[0, 0], [end[0] - start[0], end[1] - start[1]]];
+  }
+  return next;
 }

@@ -247,7 +247,7 @@ export class CanvasComponent {
     this.store.beginGesture();
     let el = this.newElement(tool, p);
     if (tool === 'arrow' && !e.altKey) {
-      el = withBinding(el, 'start', findBindTarget(this.store.elements(), p, this.store.view().zoom, new Set()));
+      el = withBinding(el, 'start', findBindTarget(this.store.elements(), p, this.store.view().zoom, new Set()), p);
     }
     this.store.addElement(el);
     this.store.selectedIds.set(new Set([el.id]));
@@ -455,7 +455,7 @@ export class CanvasComponent {
     if (el.type === 'arrow' && isTwoPointLine(el)) {
       const end = index === 0 ? 'start' : 'end';
       const other = el.bindings?.[index === 0 ? 'end' : 'start']?.elementId;
-      next = withBinding(next, end, alt ? undefined : this.bindTarget(p, el.id, other));
+      next = withBinding(next, end, alt ? undefined : this.bindTarget(target, el.id, other), target);
     }
     this.replace(next);
   }
@@ -514,7 +514,7 @@ export class CanvasComponent {
       const end = shift ? snapAngle(start, p) : p;
       next = { ...el, points: [[0, 0], [end[0] - el.x, end[1] - el.y]] };
       if (el.type === 'arrow') {
-        next = withBinding(next, 'end', alt ? undefined : this.bindTarget(p, el.id, el.bindings?.start?.elementId));
+        next = withBinding(next, 'end', alt ? undefined : this.bindTarget(end, el.id, el.bindings?.start?.elementId), end);
       }
     } else {
       let end = p;

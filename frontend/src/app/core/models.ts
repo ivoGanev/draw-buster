@@ -42,6 +42,8 @@ export type Point = [number, number];
 
 export interface Binding {
   elementId: string;
+  /** Attached spot as fractions of the target's box, so it follows moves and resizes. */
+  anchor?: Point;
 }
 
 export interface Bindings {
@@ -61,7 +63,6 @@ export interface DrawElement {
   /** Relative to (x, y). Used by line, arrow and freehand; bubble keeps its tail tip here. */
   points: Point[];
   style: ElementStyle;
-  /** Arrow ends attached to other elements; the end follows the element when it moves. */
   bindings?: Bindings;
   seed: number;
   version: number;
