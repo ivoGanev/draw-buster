@@ -8,8 +8,11 @@
   inset: 0;
   overflow: hidden;
   background-color: var(--paper);
-  background-image: radial-gradient(rgba(20, 20, 20, 0.16) 1.2px, transparent 1.6px);
   touch-action: none;
+
+  &.grid {
+    background-image: radial-gradient(rgba(20, 20, 20, 0.16) 1.2px, transparent 1.6px);
+  }
 }
 
 .scene {

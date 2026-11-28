@@ -36,6 +36,7 @@ export const MIN_ZOOM = 0.1;
 export const MAX_ZOOM = 8;
 const ZOOM_ANIMATION_MS = 120;
 const ZOOM_SNAP = 0.04;
+const GRID_PREF_KEY = 'drawbuster.grid';
 
 interface ZoomAnimation {
   from: View;
@@ -68,6 +69,7 @@ export class EditorStore {
   readonly view = signal<View>({ x: 0, y: 0, zoom: 1 });
   readonly editingId = signal<string | null>(null);
   readonly saveState = signal<SaveState>('saved');
+  readonly showGrid = signal(readGridPref());
 
   readonly selected = computed(() => {
     const ids = this.selectedIds();
@@ -330,6 +332,16 @@ export class EditorStore {
     this.view.update((v) => ({ ...v, x: v.x + dx, y: v.y + dy }));
   }
 
+  toggleGrid(): void {
+    const next = !this.showGrid();
+    this.showGrid.set(next);
+    try {
+      localStorage.setItem(GRID_PREF_KEY, next ? '1' : '0');
+    } catch {
+      // Storage can be unavailable (private mode, quota); the toggle still works for this session.
+    }
+  }
+
   stopZoomAnimation(): void {
     if (this.zoomAnimation) cancelAnimationFrame(this.zoomAnimation.frame);
     this.zoomAnimation = null;
@@ -455,6 +467,14 @@ export class EditorStore {
         this.saveTimer = setTimeout(() => this.save(), SAVE_RETRY_MS);
       },
     });
+  }
+}
+
+function readGridPref(): boolean {
+  try {
+    return localStorage.getItem(GRID_PREF_KEY) === '1';
+  } catch {
+    return false;
   }
 }
 

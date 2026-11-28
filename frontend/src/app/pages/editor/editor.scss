@@ -156,9 +156,14 @@
     font-size: 0.9rem;
   }
 
-  .fit {
+  .fit,
+  .grid-toggle {
     font-size: 0.85rem;
     padding: 0 0.5rem;
+  }
+
+  .grid-toggle.on {
+    background: var(--yellow);
   }
 }
 

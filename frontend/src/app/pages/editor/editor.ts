@@ -153,6 +153,9 @@ export class EditorPage implements OnInit, OnDestroy {
       const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
       const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
       this.store.nudge(dx, dy);
+    } else if (mod && e.key === "'") {
+      e.preventDefault();
+      this.store.toggleGrid();
     } else if (!mod && !e.altKey && key === 'i') {
       this.iconsOpen.update((open) => !open);
     } else if (!mod && !e.altKey && TOOL_BY_KEY.has(key)) {

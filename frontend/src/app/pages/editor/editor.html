@@ -75,6 +75,18 @@
     <button type="button" class="fit" title="Zoom to fit (Shift 1)" (click)="fit()">Fit</button>
   </div>
   <div class="group panel">
+    <button
+      type="button"
+      class="grid-toggle"
+      title="Toggle grid (Ctrl ')"
+      [class.on]="store.showGrid()"
+      [attr.aria-pressed]="store.showGrid()"
+      (click)="store.toggleGrid()"
+    >
+      Grid
+    </button>
+  </div>
+  <div class="group panel">
     <button type="button" title="Undo (Ctrl Z)" [disabled]="!store.canUndo()" (click)="store.undo()">↶</button>
     <button type="button" title="Redo (Ctrl Shift Z)" [disabled]="!store.canRedo()" (click)="store.redo()">↷</button>
   </div>
