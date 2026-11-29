@@ -1,0 +1,97 @@
+.style-panel {
+  position: absolute;
+  top: 72px;
+  left: 12px;
+  width: 210px;
+  max-height: calc(100vh - 140px);
+  overflow-y: auto;
+  padding: 0.6rem 0.7rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  box-shadow: var(--shadow-sm);
+}
+
+h3 {
+  font-size: 0.95rem;
+  margin-bottom: 0.3rem;
+}
+
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 0.3rem;
+}
+
+.swatch {
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  cursor: pointer;
+  padding: 0;
+
+  &.active {
+    outline: 2px solid var(--blue);
+    outline-offset: 2px;
+  }
+}
+
+.options {
+  display: flex;
+  gap: 4px;
+
+  & + .options {
+    margin-top: 4px;
+  }
+
+  button {
+    flex: 1;
+    padding: 0.2rem 0.3rem;
+    border: 2px solid var(--ink);
+    border-radius: 6px;
+    background: #fff;
+    cursor: pointer;
+    font-size: 0.8rem;
+
+    &:hover {
+      background: var(--paper-dark);
+    }
+
+    &.active {
+      background: var(--cyan);
+    }
+
+    &.danger:hover {
+      background: var(--red);
+      color: #fff;
+    }
+  }
+}
+
+.font-bangers {
+  font-family: var(--font-display);
+  letter-spacing: 0.05em;
+}
+
+.font-comic {
+  font-family: var(--font-body);
+}
+
+.pop {
+  width: 100%;
+  padding: 0.3rem;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  background: #fff;
+  cursor: pointer;
+  font-family: var(--font-display);
+  letter-spacing: 0.06em;
+
+  &.active {
+    background: var(--red);
+    color: #fff;
+    box-shadow: 3px 3px 0 var(--ink);
+  }
+}

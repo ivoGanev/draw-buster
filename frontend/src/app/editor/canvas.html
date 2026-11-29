@@ -1,0 +1,214 @@
+<div
+  class="surface"
+  [class.grid]="store.showGrid()"
+  [style.background-size]="gridSize() + ' ' + gridSize()"
+  [style.background-position]="gridPosition()"
+  [style.cursor]="cursor()"
+  (dragover)="onDragOver($event)"
+  (drop)="onDrop($event)"
+>
+  <svg
+    #svg
+    class="scene"
+    (pointerdown)="onPointerDown($event)"
+    (pointermove)="onPointerMove($event)"
+    (pointerup)="onPointerUp($event)"
+    (pointercancel)="onPointerUp($event)"
+    (dblclick)="onDoubleClick($event)"
+  >
+    <g [attr.transform]="transform()">
+      <g #content class="content">
+        <defs>
+          @for (p of patterns(); track p.id) {
+            <pattern [attr.id]="p.id" patternUnits="userSpaceOnUse" width="10" height="10">
+              @if (p.kind === 'halftone') {
+                <rect width="10" height="10" [attr.fill]="p.color" fill-opacity="0.3" />
+                <circle cx="5" cy="5" r="2.6" [attr.fill]="p.color" />
+                <circle cx="0" cy="0" r="2.6" [attr.fill]="p.color" />
+                <circle cx="10" cy="0" r="2.6" [attr.fill]="p.color" />
+                <circle cx="0" cy="10" r="2.6" [attr.fill]="p.color" />
+                <circle cx="10" cy="10" r="2.6" [attr.fill]="p.color" />
+              } @else {
+                <path d="M-2 2l4-4M0 10l10-10M8 12l4-4" [attr.stroke]="p.color" stroke-width="2.2" />
+              }
+            </pattern>
+          }
+        </defs>
+
+        @for (s of specs(); track s.id) {
+          <g [attr.transform]="s.transform" [attr.data-id]="s.id">
+            @if (s.shadow) {
+              <g transform="translate(5 5)">
+                @if (s.fill) {
+                  <path [attr.d]="s.fill" fill="#141414" />
+                }
+                @for (d of s.strokes; track $index) {
+                  <path
+                    [attr.d]="d"
+                    fill="none"
+                    stroke="#141414"
+                    [attr.stroke-width]="s.strokeWidth"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                }
+                @if (s.text; as t) {
+                  @if (s.id !== store.editingId()) {
+                    <text
+                      style="white-space: pre"
+                      [attr.font-family]="t.family"
+                      [attr.font-weight]="t.weight"
+                      [attr.font-size]="t.size"
+                      [attr.text-anchor]="t.anchor"
+                      fill="#141414"
+                    >
+                      @for (line of t.lines; track $index) {
+                        <tspan [attr.x]="t.x" [attr.y]="line.y">{{ line.text }}</tspan>
+                      }
+                    </text>
+                  }
+                }
+              </g>
+            }
+            @if (s.fill) {
+              <path [attr.d]="s.fill" [attr.fill]="s.fillPaint" />
+            }
+            @for (d of s.strokes; track $index) {
+              <path
+                [attr.d]="d"
+                fill="none"
+                [attr.stroke]="s.stroke"
+                [attr.stroke-width]="s.strokeWidth"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            }
+            @if (s.text; as t) {
+              @if (s.id !== store.editingId()) {
+                <text
+                  style="white-space: pre"
+                  [attr.font-family]="t.family"
+                  [attr.font-weight]="t.weight"
+                  [attr.font-size]="t.size"
+                  [attr.text-anchor]="t.anchor"
+                  [attr.fill]="s.stroke"
+                >
+                  @for (line of t.lines; track $index) {
+                    <tspan [attr.x]="t.x" [attr.y]="line.y">{{ line.text }}</tspan>
+                  }
+                </text>
+              }
+            }
+          </g>
+        }
+      </g>
+
+      <g class="overlay">
+        @if (snapTarget(); as t) {
+          <g class="snap" fill="none" stroke="#2f7fe0" stroke-opacity="0.55" [attr.stroke-width]="4 * px()">
+            @switch (t.type) {
+              @case ('ellipse') {
+                <ellipse
+                  [attr.cx]="t.x + t.width / 2"
+                  [attr.cy]="t.y + t.height / 2"
+                  [attr.rx]="t.width / 2 + 5 * px()"
+                  [attr.ry]="t.height / 2 + 5 * px()"
+                />
+              }
+              @case ('diamond') {
+                <polygon [attr.points]="diamondPoints(t)" />
+              }
+              @default {
+                <rect
+                  [attr.x]="t.x - 5 * px()"
+                  [attr.y]="t.y - 5 * px()"
+                  [attr.width]="t.width + 10 * px()"
+                  [attr.height]="t.height + 10 * px()"
+                  [attr.rx]="8 * px()"
+                />
+              }
+            }
+          </g>
+        }
+        @if (selectionBox(); as b) {
+          <rect
+            [attr.x]="b.x - 5 * px()"
+            [attr.y]="b.y - 5 * px()"
+            [attr.width]="b.width + 10 * px()"
+            [attr.height]="b.height + 10 * px()"
+            fill="none"
+            stroke="#2f7fe0"
+            [attr.stroke-width]="1.5 * px()"
+            [attr.stroke-dasharray]="6 * px() + ' ' + 4 * px()"
+          />
+        }
+        @for (h of handles(); track $index) {
+          @if (h.kind === 'box') {
+            <rect
+              [attr.x]="h.x - 5 * px()"
+              [attr.y]="h.y - 5 * px()"
+              [attr.width]="10 * px()"
+              [attr.height]="10 * px()"
+              fill="#fff"
+              stroke="#2f7fe0"
+              [attr.stroke-width]="2 * px()"
+            />
+          } @else if (h.kind === 'bend') {
+            <circle
+              [attr.cx]="h.x"
+              [attr.cy]="h.y"
+              [attr.r]="5 * px()"
+              fill="#fff"
+              stroke="#2f7fe0"
+              [attr.stroke-width]="2 * px()"
+            />
+          } @else {
+            <circle
+              [attr.cx]="h.x"
+              [attr.cy]="h.y"
+              [attr.r]="6 * px()"
+              fill="#ffd23f"
+              stroke="#141414"
+              [attr.stroke-width]="2 * px()"
+            />
+          }
+        }
+        @if (marquee(); as m) {
+          <rect
+            [attr.x]="m.x"
+            [attr.y]="m.y"
+            [attr.width]="m.width"
+            [attr.height]="m.height"
+            fill="rgba(47, 127, 224, 0.08)"
+            stroke="#2f7fe0"
+            [attr.stroke-width]="px()"
+            [attr.stroke-dasharray]="4 * px() + ' ' + 3 * px()"
+          />
+        }
+      </g>
+    </g>
+  </svg>
+
+  @if (editor(); as ed) {
+    <textarea
+      #textEditor
+      class="text-editor"
+      spellcheck="false"
+      aria-label="Edit text"
+      [value]="ed.text"
+      [style.left.px]="ed.left"
+      [style.top.px]="ed.top"
+      [style.width.px]="ed.width"
+      [style.height.px]="ed.height"
+      [style.padding-top.px]="ed.paddingTop"
+      [style.font-family]="ed.family"
+      [style.font-weight]="ed.weight"
+      [style.font-size.px]="ed.size"
+      [style.color]="ed.color"
+      [style.text-align]="ed.align"
+      (input)="onEditorInput($event)"
+      (keydown)="onEditorKey($event, textEditor)"
+      (blur)="store.stopEditing()"
+    ></textarea>
+  }
+</div>

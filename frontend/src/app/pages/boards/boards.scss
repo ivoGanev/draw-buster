@@ -1,0 +1,145 @@
+:host {
+  display: block;
+  min-height: 100vh;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.75rem 1.5rem;
+  border-bottom: var(--border);
+  background: var(--yellow);
+}
+
+.logo {
+  font-size: 2.2rem;
+  color: #fff;
+  -webkit-text-stroke: 1.5px var(--ink);
+  text-shadow: 3px 3px 0 var(--ink);
+}
+
+.who {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.content {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 2rem 1.5rem 4rem;
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1.5rem;
+
+  h2 {
+    font-size: 2.4rem;
+  }
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.5rem;
+  padding: 3rem 1rem;
+}
+
+.bubble {
+  position: relative;
+  padding: 1rem 1.5rem;
+  background: #fff;
+  border: var(--border);
+  border-radius: 24px;
+  font-size: 1.2rem;
+
+  &::after {
+    content: '';
+    position: absolute;
+    left: 40px;
+    bottom: -18px;
+    border: 9px solid transparent;
+    border-top: 12px solid var(--ink);
+  }
+}
+
+.grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 2rem;
+}
+
+.card {
+  background: #fff;
+  border: var(--border);
+  box-shadow: 6px 6px 0 var(--ink);
+  transform: rotate(var(--tilt));
+  transition: transform 120ms ease;
+
+  &:hover {
+    transform: rotate(0deg) scale(1.02);
+  }
+}
+
+.card-link {
+  display: block;
+}
+
+.art {
+  height: 140px;
+  border-bottom: var(--border);
+  background-color: var(--accent);
+}
+
+.caption {
+  padding: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.title {
+  font-family: var(--font-display);
+  font-size: 1.4rem;
+  letter-spacing: 0.04em;
+  color: inherit;
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.title-input {
+  padding: 0.25rem 0.4rem;
+  border: var(--border);
+  border-radius: 6px;
+  font-family: var(--font-display);
+  font-size: 1.3rem;
+}
+
+.date {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}

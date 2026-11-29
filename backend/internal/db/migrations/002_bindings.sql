@@ -1,0 +1,1 @@
+ALTER TABLE elements ADD COLUMN bindings JSONB NOT NULL DEFAULT '{}';

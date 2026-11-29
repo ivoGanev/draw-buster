@@ -1,0 +1,8 @@
+.env
+node_modules/
+dist/
+.angular/
+backend/bin/
+*.exe
+.DS_Store
+.pgdata/
